@@ -1,0 +1,129 @@
+import * as vscode from 'vscode';
+import type { ExtensionDeps } from '../extension';
+import type { Anchor, Step } from '../core/types';
+import { diffTargets, stepRange, stepSide } from './walker';
+
+type MarkKind = 'issue' | 'context' | 'question';
+const KINDS: MarkKind[] = ['issue', 'context', 'question'];
+
+interface KindTypes { current: vscode.TextEditorDecorationType; other: vscode.TextEditorDecorationType }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function currentType(kind: MarkKind): vscode.TextEditorDecorationType {
+  return vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    borderStyle: 'solid',
+    borderWidth: '0 0 0 4px',
+    borderColor: new vscode.ThemeColor(`prwalker.${kind}Accent`),
+    backgroundColor: new vscode.ThemeColor(`prwalker.${kind}Tint`),
+    overviewRulerColor: new vscode.ThemeColor(`prwalker.${kind}Accent`),
+    overviewRulerLane: vscode.OverviewRulerLane.Left,
+  });
+}
+
+function otherType(accent: string): vscode.TextEditorDecorationType {
+  return vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    borderStyle: 'solid',
+    borderWidth: '0 0 0 2px',
+    borderColor: new vscode.ThemeColor(accent),
+  });
+}
+
+/** One whole-line range from the anchor lines; the first line is split off to carry the label. */
+function split(range: vscode.Range, first?: vscode.DecorationOptions['renderOptions']): vscode.DecorationOptions[] {
+  const line = range.start.line;
+  const firstLine = new vscode.Range(line, 0, line, Number.MAX_SAFE_INTEGER);
+  const out: vscode.DecorationOptions[] = [{ range: firstLine, renderOptions: first }];
+  if (range.end.line > line) out.push({ range: new vscode.Range(line + 1, 0, range.end.line, Number.MAX_SAFE_INTEGER) });
+  return out;
+}
+
+const label = (text: string, color: string, italic: boolean): vscode.DecorationOptions['renderOptions'] => ({
+  after: { contentText: text, color: new vscode.ThemeColor(color), margin: '0 0 0 2em', fontStyle: italic ? 'italic' : 'normal' },
+});
+
+/**
+ * DD-25: marks the lines of steps and reviewer comments in the visible PR editors with a border, a tint and
+ * an inline label, so they stand out from the green and red diff colours.
+ */
+export class LineMarks implements vscode.Disposable {
+  private readonly types = new Map<MarkKind, KindTypes>();
+  private readonly noteType = otherType('prwalker.noteAccent');
+  private readonly disposables: Array<{ dispose(): void }> = [];
+  private timer: NodeJS.Timeout | undefined;
+
+  constructor(private readonly deps: ExtensionDeps) {
+    for (const k of KINDS) this.types.set(k, { current: currentType(k), other: otherType(`prwalker.${k}Accent`) });
+    this.disposables.push(
+      deps.session.onDidChange((c) => { if (c.kind !== 'waiting' && c.kind !== 'pr') this.schedule(); }),
+      vscode.window.onDidChangeVisibleTextEditors(() => this.schedule()),
+    );
+    this.schedule();
+  }
+
+  dispose(): void {
+    if (this.timer) clearTimeout(this.timer);
+    for (const d of this.disposables) d.dispose();
+    for (const t of this.types.values()) { t.current.dispose(); t.other.dispose(); }
+    this.noteType.dispose();
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.timer = undefined; this.apply(); }, 15);
+  }
+
+  /** Applies the marks now to every visible editor of a PR document. */
+  apply(): void {
+    try {
+      for (const e of vscode.window.visibleTextEditors) if (e.document.uri.scheme === 'prwalker-git') this.decorate(e);
+    } catch (e) { this.deps.log.error(`marks failed: ${String(e)}`); }
+  }
+
+  private matches(editor: vscode.TextEditor, file: string, side: Anchor['side']): boolean {
+    const pr = this.deps.session.pr;
+    if (!pr) return false;
+    const t = diffTargets(pr, file);
+    return editor.document.uri.toString() === (side === 'base' ? t.base : t.head).toString();
+  }
+
+  private decorate(editor: vscode.TextEditor): void {
+    const { session } = this.deps;
+    const tour = session.tour;
+    const cur: Record<MarkKind, vscode.DecorationOptions[]> = { issue: [], context: [], question: [] };
+    const other: Record<MarkKind, vscode.DecorationOptions[]> = { issue: [], context: [], question: [] };
+    const notes: vscode.DecorationOptions[] = [];
+    if (tour && !tour.stale) {
+      const total = tour.steps.length;
+      tour.steps.forEach((step, i) => {
+        const kind = step.kind as MarkKind;
+        const range = stepRange(step);
+        if (!KINDS.includes(kind) || !range || step.verdict === 'withdrawn') return;
+        if (!this.matches(editor, step.anchor!.file, stepSide(step))) return;
+        if (step.id === session.currentStepId) {
+          cur[kind].push(...split(range, label(`  ◀ ${i + 1}/${total} · ${this.name(step)}`, `prwalker.${kind}Accent`, true)));
+        } else {
+          other[kind].push(...split(range, label(`  ● ${i + 1}/${total}`, 'descriptionForeground', false)));
+        }
+      });
+      for (const n of session.notes) {
+        if (!this.matches(editor, n.anchor.file, n.anchor.side ?? 'head')) continue;
+        const start = Math.max(0, n.anchor.line - 1);
+        notes.push({ range: new vscode.Range(start, 0, Math.max(start, (n.anchor.endLine ?? n.anchor.line) - 1), Number.MAX_SAFE_INTEGER) });
+      }
+    }
+    for (const k of KINDS) {
+      const t = this.types.get(k)!;
+      editor.setDecorations(t.current, cur[k]);
+      editor.setDecorations(t.other, other[k]);
+    }
+    editor.setDecorations(this.noteType, notes);
+  }
+
+  private name(step: Step): string {
+    if (step.kind === 'issue') return `${cap(step.severity ?? 'minor')} issue`;
+    return cap(step.kind);
+  }
+}

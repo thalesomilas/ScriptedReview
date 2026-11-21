@@ -1,0 +1,133 @@
+# PRWalker traceability
+
+Maps every requirement in `requirements.md` to the module that implements it (per `arch42.md` §5) and to the test that covers it.
+
+Legend: **covered** = automated test exists. **partial** = some of the requirement is tested. **manual** = verified by hand (UI or host behaviour). **not covered** = no test yet. **v2** = Could-priority, out of v1 scope.
+
+Test paths are relative to the repo root. Unit tests run with `npm test`; integration checks run with `npm run test:integration`.
+
+## 4.1 PR acquisition
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-01 | M | `src/core/loader.ts` (`loadPr`), `src/core/git.ts` | `test/unit/loader.test.ts`: "pins both sides to SHAs and uses the merge-base as the diff base" | covered |
+| FR-02 | M | `src/core/prSource.ts` (`parsePrInput`, `refspecFor`), `src/core/loader.ts` | `test/unit/loader.test.ts`: "fetches refs/pull/5/head into refs/prwalker/pr/5 and loads it"; `test/unit/prSource.test.ts`: "parses a GitHub pull URL" | covered |
+| FR-03 | M | `src/core/prSource.ts` (`refspecFor`, `detectHost`), `src/core/loader.ts` | `test/unit/prSource.test.ts`: "builds the GitLab merge-request refspec", "parses a GitLab merge_requests URL with subgroups", "parses '!42' as a GitLab MR number" | covered |
+| FR-04 | M | `src/core/loader.ts` (base resolution), `src/core/git.ts` (`mergeBase`, `defaultBranch`) | `test/unit/loader.test.ts`: "pins both sides to SHAs and uses the merge-base as the diff base" | partial: remote default-branch resolution is not tested |
+| FR-05 | M | `src/core/loader.ts`, `src/core/git.ts` (read-only commands) | `test/unit/loader.test.ts`: "does not modify the working tree, index or current branch (FR-05)" | covered |
+| FR-06 | S | `src/core/hostMeta.ts`, `src/tools/loadPR.ts` | `test/unit/hostMeta.test.ts`: GitHub mapping with/without token, GitLab URL-encoding and self-hosted API URL, `undefined` on HTTP/network/junk (the loader then uses commit subjects); VS Code GitHub auth session: manual | partial |
+| FR-07 | M | `src/core/diffParse.ts` (`parseNumstatZ`, `parseNameStatusZ`, binary handling), `src/core/loader.ts` | `test/unit/diffParse.test.ts`: "parses a renamed file", "parses a pure rename", "marks binary files"; `test/unit/loader.test.ts`: "reports every changed file with the right status" | partial: very-large-file reporting is not tested |
+
+## 4.2 LLM tools
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-10 | M | `src/core/format.ts` (`formatPrSummary`), `src/tools/loadPR.ts` | `test/unit/format.test.ts`: "a 50-file PR summary is under 3072 bytes", "does not include hunks"; `test/integration/index.ts`: "prwalker_loadPR lists the changed files of the fixture" | covered |
+| FR-11 | M | `src/core/format.ts` (`formatFileDiff`), `src/core/loader.ts` (`getFileDiff`), `src/tools/getDiff.ts` | `test/unit/format.test.ts`: "renders each diff line as BASE\|HEAD\|op text", "pages a large diff and returns a nextCursor"; `test/unit/loader.test.ts`: "getFileDiff returns hunks with base/head numbers" | covered |
+| FR-12 | M | `src/core/tourValidate.ts` (`validateTour`), `src/tools/startTour.ts` | `test/unit/tourValidate.test.ts` (all `validateTour` cases); `test/unit/format.test.ts`: "lists ERRORS with paths and messages"; `test/integration/index.ts`: "prwalker_startTour rejects an invalid tour with ERROR" | covered |
+| FR-13 | M | `src/core/tourValidate.ts` (`validateEdits`), `src/core/session.ts` (`applyEdits`), `src/tools/editTour.ts` | `test/unit/tourValidate.test.ts`: "validateEdits" block (unknown id, withdraw reason, cap on add); `test/unit/session.test.ts`: "next and prev skip withdrawn steps"; `test/unit/render.test.ts`: "shows the reason of a withdrawn step" | covered |
+| FR-14 | M | `src/core/session.ts` (`reply`), `src/tools/reply.ts` | `test/unit/session.test.ts`: "reply adds an llm thread message" | partial: the tool adapter is not tested |
+| FR-15 | M | `src/core/session.ts` (`awaitHuman`), `src/tools/awaitHuman.ts` | `test/unit/session.test.ts`: "awaitHuman resolves immediately when events are queued", "waitMs 0 returns the current state", "times out with event timeout", "a cancellation token resolves with event 'cancelled'", "a second await cancels the first", "reports 'noTour'"; `test/integration/index.ts`: "prwalker.accept then prwalker_awaitHuman{waitSeconds:0} reports the verdict" | covered |
+| FR-16 | M | `src/core/format.ts`, all tool adapters | `test/unit/format.test.ts`: size checks for `formatPrSummary` and paging | partial: result sizes of the other tools are not measured |
+| FR-17 | S | `package.json` (`toolReferenceName`, `icon`, `userDescription`), `src/tools/*` | `test/integration/index.ts`: "all six prwalker_* language model tools are registered" (registration only) | manual (`#prwalker…` references and icons are checked by hand) |
+
+## 4.3 Tour model and guardrails
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-20 | M | `src/core/types.ts` (`StepKind`), `src/core/tourValidate.ts`, `src/core/session.ts` | `test/unit/session.test.ts`: "starts with an overview step followed by s1, s2, ..."; `test/unit/tourValidate.test.ts`: "rejects kind 'overview' supplied by the LLM", "rejects a skim step without files", "rejects a question with more than 4 options" | covered |
+| FR-21 | M | `src/core/tourValidate.ts`, `src/core/types.ts` (`Anchor`, `Evidence`) | `test/unit/tourValidate.test.ts`: "rejects an issue missing %s" (severity, confidence, category, why); `test/unit/render.test.ts`: "renders severity, confidence, category, why and verify" | covered |
+| FR-22 | M | `src/core/tourValidate.ts` (`checkCaps`, word and count checks) | `test/unit/tourValidate.test.ts`: "caps" block, "rejects minor severity with low confidence", "rejects nit severity with low confidence" | covered |
+| FR-23 | M | `src/core/tourValidate.ts` (anchor checks through the `LineCountResolver` and `ChangedRangesResolver`) | `test/unit/tourValidate.test.ts`: "anchors" block, including "warns, not errors, when an issue is far from the changed ranges" | covered |
+| FR-24 | M | `src/core/tourValidate.ts`, `src/core/playbook.ts` | `test/unit/tourValidate.test.ts`: "validateTour: mode (FR-24)"; `test/unit/playbook.test.ts`: "renders the full mode when asked" | covered |
+
+## 4.4 Walkthrough UI
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-30 | M | `src/ui/gitContent.ts`, `src/ui/walker.ts`, `src/ui/uris.ts` | `test/integration/index.ts`: "prwalker.next opens a prwalker-git editor" (scheme only); centring and highlight: manual | partial |
+| FR-31 | M | `src/core/render.ts` (`stepMarkdown`, `locationLink`), `src/ui/comments.ts` | `test/unit/render.test.ts`: "renders severity…", "renders evidence as a prwalker.openLocation command link", "renders the suggestion as a fenced code block"; thread creation: manual | partial |
+| FR-32 | M | `src/ui/comments.ts`, `src/ui/walker.ts` | manual | manual |
+| FR-33 | M | `src/core/session.ts` (`setVerdict`, `ask`), `src/ui/commands.ts`, `src/ui/comments.ts` | `test/unit/session.test.ts`: "emits deltas only for changed steps", "ask emits a 'question' event"; `test/unit/agentLoop.test.ts`: cancelled/superseded waits keep events, timeouts report verdicts, idle hint; `test/integration/index.ts`: "prwalker.accept…", the three "agent loop" cases (long wait resolved by a question, reply in the thread, section/tour completion, cancellation); reject QuickPick and Unsure/Ask keys: manual | partial |
+| FR-34 | M | `src/core/session.ts` (`answer`), `src/ui/commands.ts` (QuickPick) | `test/unit/format.test.ts`: "lists unsure items and answered questions" (answer stored and exported); picking an option: manual | partial |
+| FR-35 | M | `src/ui/tree.ts` | manual | manual |
+| FR-36 | M | `src/ui/statusBar.ts`, `src/ui/commands.ts`, `package.json` (keybindings) | `test/integration/index.ts`: "prwalker.next…" (navigation); status text and context keys: manual | partial |
+| FR-37 | M | `src/core/render.ts` (`overviewMarkdown`), `src/ui/walker.ts` (preview) | `test/unit/render.test.ts`: "lists the sections and the key hints"; the preview opening: manual | partial |
+| FR-38 | S | `src/core/session.ts` (`editBody`), `src/ui/comments.ts` (in-place edit mode), `src/ui/commands.ts` (`editFinding`, `saveEdit`, `cancelEdit`), `src/core/format.ts` (`exportMarkdown`) | `test/unit/agentLoop.test.ts`: "exports the edited text instead of the original body"; `test/integration/index.ts`: "edit finding: in-place multi-line edit is saved and exported" | covered |
+| FR-39 | S | `src/ui/commands.ts` (`openWorkingFile`) | manual | manual |
+| FR-40 | C | none | none | v2 (not covered) |
+
+## 4.5 Human ↔ LLM loop
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-50 | M | `src/core/session.ts` (event queue, waiters) | `test/unit/session.test.ts`: "awaitHuman resolves immediately when events are queued", "emits sectionDone once per section and tourDone after the last one", "does not emit sectionDone while a context step is unvisited" | covered |
+| FR-51 | M | `src/ui/commands.ts` (`sendToCopilot`), `src/ui/index.ts` (context keys) | manual | manual |
+| FR-52 | M | `src/core/playbook.ts`, `src/ui/commands.ts` (`reviewPR`) | `test/unit/playbook.test.ts`: "mentions the target and the mode", "tells the agent to call prwalker_awaitHuman", "is under 350 words"; command flow: manual | partial |
+
+## 4.6 Output
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-60 | M | `src/core/format.ts` (`exportMarkdown`), `src/ui/commands.ts` (`exportReview`) | `test/unit/format.test.ts`: "contains accepted findings in full with file:line", "omits the full text of rejected findings and counts rejects per reason", "lists unsure items and answered questions" | covered |
+| FR-61 | M | `src/core/session.ts` (`toJSON`, `restore`), `src/state/persist.ts` | `test/unit/session.test.ts`: "toJSON and restore round-trip the tour and verdicts"; stale marking on missing SHAs and the workspaceState round trip: not covered | partial |
+| FR-62 | M (v1.1) | `src/core/submit.ts` (`buildReviewPayload`, `parseRemoteSlug`), `src/host/github.ts`, `src/ui/submitUi.ts` | `test/unit/submit.test.ts`: the `buildReviewPayload` block ("posts accepted and modified findings…", "does not post rejected, skipped, pending or withdrawn steps…", "moves a line outside the diff into moved…"); `test/unit/github.test.ts` (stubbed fetch); real submission: manual | partial |
+| FR-63 | C | none (the core is kept free of `vscode` for it) | none | v2 (not covered) |
+| FR-64 | C | none | none | v2 (not covered) |
+
+## 4.7 Record and replay (v1.1, revised in v1.2)
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-70 | M | `src/core/session.ts` (`toRecord`), `src/ui/recordWriter.ts`, `src/state/reviewStore.ts` | `test/unit/record.test.ts`: "toRecord survives a JSON round trip unchanged"; `test/integration/index.ts`: "a review file appears under .pr/<key>/review.json" | covered |
+| FR-71 | M | superseded by FR-87 (the record is already a file in `.pr`); Reveal in File Explorer | see FR-87 | covered |
+| FR-72 | M | `src/core/session.ts` (`loadRecord` 'replay'), `src/ui/commands.ts` (`prwalker.replayReview`) | `test/unit/record.test.ts`: "replay restores everything under the same record id, from the overview (DD-32)"; `test/unit/sessionV12.test.ts`: "replay keeps the id and status, starts at the overview and emits no completed" | covered |
+| FR-73 | M | `src/core/record.ts` (`missingShas`), `src/ui/commands.ts` (SHA check before opening) | `test/unit/record.test.ts`: "newRecordId and missingShas"; the error message: manual | partial |
+| FR-74 | — | dropped (DD-32) | — | — |
+
+## 4.8 Reviewer ergonomics and review history (v1.2)
+
+| ID | Pri | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| FR-80 | M | `src/core/render.ts` (`actionBar`, `overviewMarkdown`), `package.json` (menus) | `test/unit/render.test.ts`: the `actionBar` block; "has a \"How to walk\" section that names the buttons and no shortcut" | partial: rendering of the links is manual |
+| FR-81 | M | `src/core/render.ts` (`actionBar`, `ACTION_COMMANDS`), `src/ui/comments.ts` | `test/unit/render.test.ts`: "issue: verdict links in order…", "makes the current verdict bold", "question: Answer link…", "withdrawn step: only Previous and Next", "passes the step id…", "ACTION_COMMANDS is exactly the set…" | partial: clicking the links in a thread is manual |
+| FR-82 | M | `src/ui/statusBar.ts`, `package.json` (`editor/title`) | `test/integration/index.ts`: "v1.2 commands are registered and the old ones are gone"; the visible items: manual | manual |
+| FR-83 | S | `src/ui/commands.ts` (one-time offer, `globalState`) | manual | manual |
+| FR-84 | M | `src/ui/marks.ts`, `package.json` (colours) | manual (three themes, `docs/manual-test.md`) | manual |
+| FR-85 | M | `src/ui/comments.ts` (two controllers, drafts), `src/ui/commands.ts` (`addNote`, `saveNote`, `cancelDraft`) | `test/integration/index.ts`: "prwalker.addNote creates a note thread and the agent loop sees a note event"; draft and gutter flow: manual | partial |
+| FR-86 | M | `src/core/session.ts` (`editNote`, `deleteNote`, `restoreNote`), `src/ui/comments.ts` | `test/unit/sessionV12.test.ts`: the "notes: edit, delete, restore" block; buttons and Undo: manual | partial |
+| FR-87 | M | `src/state/reviewStore.ts` (`reviewKey`, `saveReview`), `src/ui/recordWriter.ts` | `test/unit/reviewStore.test.ts`: the `reviewKey` block, "saves a portable review.json and review.md", "writes the same record to the same folder…", "gives another record with the same key a numbered folder"; `test/integration/index.ts`: "a review file appears under .pr/<key>/review.json" | covered |
+| FR-88 | M | `src/core/record.ts` (`portableRecord`, `restoreRecord`), `src/state/reviewStore.ts` (`loadReview`) | `test/unit/reportFormat.test.ts`: the "portableRecord and restoreRecord" block; `test/unit/reviewStore.test.ts`: "loads a v3 review with repoRoot and the overview rebuilt", "loads a v2 legacy file as an open v3 record" | covered |
+| FR-89 | M | `src/state/reviewStore.ts` (`listReviews`), `src/ui/reviews.ts` | `test/unit/reviewStore.test.ts`: "lists reviews and legacy records, newest first", "shows completed status and time", "lists nothing for a missing folder"; the tree and watcher: manual | partial |
+| FR-90 | M | `src/core/session.ts` (`loadRecord` 'resume'), `src/ui/commands.ts` (`openReview`), `src/ui/recordWriter.ts` (`markSaved`) | `test/unit/sessionV12.test.ts`: "resume keeps id, completedAt and cursor, and emits and queues nothing", "resume falls back to the overview when the cursor step is gone" | partial: reopening in the UI is manual |
+| FR-91 | M | `src/state/reviewStore.ts` (`deleteReview`), `src/ui/commands.ts` (`deleteReview`, multi-select) | `test/unit/reviewStore.test.ts`: "deletes the review folder and forgets it", "deletes only the file of a legacy record", "refuses to delete a folder that does not match the review file" | partial: confirmation and multi-select are manual |
+| FR-92 | M | `src/core/playbook.ts` (`continuePrompt`), `src/core/format.ts` (question lines), `src/ui/commands.ts` (Ask opens chat) | `test/unit/reportFormat.test.ts`: the "awaitHuman question lines" block, "tells a cold agent what to do" | partial: chat opening is manual |
+| FR-93 | M | `src/core/session.ts` (`finish`), `src/ui/commands.ts` (`prwalker.finish`) | `test/unit/sessionV12.test.ts`: the "finish (DD-30)" block; `test/integration/index.ts`: "finishing a complete tour asks nothing (no modal) and closes the walkthrough" | covered |
+| FR-94 | M | `src/core/session.ts` (`completed` change), `src/ui/commands.ts` | `test/unit/sessionV12.test.ts`: "emits completed once, live, and stamps completedAt"; the message: manual | partial |
+| FR-95 | S | `src/core/format.ts` (`reportMarkdown`) | `test/unit/reportFormat.test.ts`: the `reportMarkdown` block, "says how many findings were left open and still lists them" | covered |
+| FR-96 | M | `src/ui/commands.ts` (`closeSession`, `closeReview`), `src/state/persist.ts` | `test/integration/index.ts`: "finishing a complete tour asks nothing (no modal) and closes the walkthrough"; `test/unit/sessionV12.test.ts`: "finish(close) leaves the status unchanged" | covered |
+| FR-97 | M | `src/state/reviewStore.ts` (`stepTitles`), `src/ui/commands.ts` (`searchReviews`) | manual | manual |
+
+## 4b. LLM readiness
+
+| Check | Test file: case | Status |
+|---|---|---|
+| Tool definitions accepted by every agent-mode model (name pattern, description ≤ 1024 chars, object schema, arrays with `items`, no `$ref`/`oneOf`) | `test/unit/toolSchemas.test.ts` | covered |
+| Every `#tool` reference in the playbook exists | `test/unit/toolSchemas.test.ts`: "every #reference in the playbook names a contributed tool" | covered |
+| A real model follows the playbook and stays within the caps | `docs/manual-test.md` | manual |
+
+## 5. Quality requirements
+
+| ID | Quality | Implementing module(s) | Test file: case | Status |
+|---|---|---|---|---|
+| QR-01 | Lightweight: no runtime deps, bundle < 200 KB, lazy activation | `esbuild.mjs` (size gate), `package.json` (`activationEvents`) | `npm run build` fails if the bundle is over 200 KB; activation timing: manual | partial |
+| QR-02 | Safety: `execFile`, validated refs and paths, `--` before paths | `src/core/git.ts` (`assertSafeRef`, `assertSafePath`, `Git.run`), `src/core/prSource.ts` | `test/unit/git.test.ts`: "assertSafeRef" and "assertSafePath" blocks; `test/unit/prSource.test.ts`: invalid input cases | covered (the "git never invoked on bad refs" property is not asserted) |
+| QR-03 | Speed for the human (under 10 s per step) | UI and tour design | manual | manual |
+| QR-04 | Token economy: `loadPR` < 3 KB for 50 files, `getDiff` pages ≈ 400 lines, other tools < 1 KB | `src/core/format.ts` | `test/unit/format.test.ts`: "a 50-file PR summary is under 3072 bytes", "pages a large diff and returns a nextCursor" | partial: other tools' sizes not asserted |
+| QR-05 | Robustness: Windows paths, non-ASCII paths, renames, binary, added and deleted files | `src/core/git.ts`, `src/core/diffParse.ts`, `src/core/loader.ts` | `test/unit/git.test.ts`: "show handles a non-ASCII path"; `test/unit/loader.test.ts`: "lists non-ASCII paths unescaped", "reports every changed file with the right status"; `test/unit/diffParse.test.ts`: added, deleted, renamed, binary | covered (Windows-specific path handling is only exercised on the Windows host) |
+| QR-06 | Privacy: no network calls except git fetch and optional metadata, no telemetry | `src/core/hostMeta.ts`, `src/core/loader.ts` | manual (code review) | manual |
+| QR-07 | Testability: pure core, unit tests, UI covered by integration smoke | `src/core/*` (no `vscode` import); `test/unit/**`; `test/integration/index.ts` | the whole unit suite (`npm test`) and the smoke test (`npm run test:integration`) | covered |
+| QR-08 | Compatibility: VS Code ≥ 1.100, any agent-mode model | `package.json` (`engines.vscode`), `test/integration/index.ts` | the smoke test runs against the cached VS Code 1.147; other versions: manual | partial |
+| QR-12 | Discoverability (v1.2): every action has a visible, labelled control; normal outcomes never look like errors | `src/core/render.ts`, `src/ui/statusBar.ts`, `src/ui/commands.ts`, `package.json` | `test/unit/render.test.ts`: `actionBar` block; `test/integration/index.ts`: "finishing a complete tour asks nothing (no modal)…"; the full mouse-only walk: manual | partial |
+| QR-13 | Resumability (v1.2): reopen gives the same state with no LLM call | `src/core/session.ts`, `src/state/reviewStore.ts` | `test/unit/sessionV12.test.ts`: "resume keeps id, completedAt and cursor, and emits and queues nothing"; `test/unit/reviewStore.test.ts`: the on-disk block | covered |
+| QR-14 | Integrity (v1.2 hardening): saves never fail silently; untrusted text cannot trigger commands | `src/state/reviewStore.ts`, `src/core/render.ts` (`sanitizeMarkdown`), `src/core/session.ts`, `package.json` (`when` clauses) | `test/unit/reviewStore.test.ts`: write failure throws, `settled()` and privacy scrub; `test/unit/render.test.ts`: `sanitizeMarkdown` (inline link, autolink, reference definition, entity-encoded and percent-encoded `command:`, mixed case, https and mailto kept); `test/unit/sessionV12.test.ts`: `loadRecord` validates before mutating, `cleared` event; `test/unit/packageJson.test.ts`: Reviews menu `when` clauses, internal commands hidden from the palette, `prwalker.hasTour` on Close and Finish; the read-only `.pr` error and Close Anyway prompt: manual (`docs/manual-test.md`, "v1.2 hardening") | partial |

@@ -1,0 +1,711 @@
+import { isReviewRecord, newRecordId } from './record';
+import { settingMarkdown } from './render';
+import type {
+  Anchor, AwaitResult, ReviewStatus, CheckItem, Disposable, EditOp, HumanEvent, ISession, Note, PrInfo, RejectReason, ReviewRecord,
+  SessionChange, Setting, Step, StepInput, Tour, TourInput, Verdict, VerdictDelta,
+} from './types';
+
+type Token = Parameters<ISession['awaitHuman']>[1];
+type Listener = (c: SessionChange) => void;
+type Submitted = ReviewRecord['submitted'];
+
+interface Waiter { finish: (event: AwaitResult['event']) => void }
+
+interface Persisted {
+  v: 2;
+  pr?: PrInfo;
+  tour?: Tour;
+  notes: Note[];
+  cursor?: string;
+  events: HumanEvent[];
+  doneSections: number[];
+  tourDone: boolean;
+  reported: Array<[string, string]>;
+  noteSeq?: number;
+  recordId?: string;
+  recordCreatedAt?: string;
+  completedAt?: string;
+  finishedComplete?: boolean;
+  openAtFinish?: number;
+  replayOf?: string;
+  submitted?: Submitted;
+}
+
+const CHECK_TEXT_MAX = 400;
+const CHECKED: Verdict[] = ['accepted', 'modified', 'rejected', 'skipped'];
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** Upgrades v1 data in place: 'intent' becomes a setting, 'unsure' becomes 'skipped'. */
+function migrateTour(tour: Tour): Tour {
+  const t = tour as Tour & { intent?: string };
+  if (!t.setting) t.setting = { domain: '', existingDesign: '', designChange: t.intent ?? '' };
+  delete t.intent;
+  for (const s of t.steps ?? []) if ((s.verdict as string) === 'unsure') s.verdict = 'skipped';
+  return t;
+}
+
+export class Session implements ISession {
+  pr: PrInfo | undefined;
+  tour: Tour | undefined;
+  currentStepId: string | undefined;
+  agentWaiting = false;
+  recordId: string | undefined;
+  replayOf: string | undefined;
+
+  private noteList: Note[] = [];
+  private noteSeq = 0; // highest note number ever used; ids are never reused (R5)
+  private submitted: Submitted | undefined;
+  private recordCreatedAt: string | undefined;
+  private completedAt: string | undefined;
+  private finishedComplete = false; // the reviewer finished it as completed, possibly with open findings (DD-32)
+  private openAtFinish: number | undefined;
+  private readonly now: () => Date;
+  private readonly listeners = new Set<Listener>();
+  private events: HumanEvent[] = [];
+  private doneSections = new Set<number>();
+  private tourDoneFired = false;
+  private reported = new Map<string, string>();
+  private waiter: Waiter | undefined;
+  private lastActivity = 0; // ms epoch of the last human action; drives the idle hint in awaitHuman results
+
+  constructor(opts?: { now?: () => Date }) {
+    this.now = opts?.now ?? (() => new Date());
+  }
+
+  get notes(): readonly Note[] {
+    return this.noteList;
+  }
+
+  get pendingEventCount(): number {
+    return this.events.length;
+  }
+
+  onDidChange(listener: Listener): Disposable {
+    this.listeners.add(listener);
+    return { dispose: () => { this.listeners.delete(listener); } };
+  }
+
+  private emit(c: SessionChange): void {
+    for (const l of [...this.listeners]) {
+      try { l(c); } catch { /* listener errors must not break the session */ }
+    }
+  }
+
+  /** Records human activity (navigation, verdicts, questions, edits). */
+  private touch(): void {
+    this.lastActivity = this.now().getTime();
+  }
+
+  private iso(): string {
+    return this.now().toISOString();
+  }
+
+  // ------------------------------------------------------------ lifecycle
+
+  setPr(pr: PrInfo): void {
+    if (this.pr && this.pr.id !== pr.id) this.resetRecord();
+    if (this.tour && this.tour.prId !== pr.id) this.resetTour();
+    this.pr = pr;
+    this.emit({ kind: 'pr' });
+  }
+
+  private resetRecord(): void {
+    this.noteList = [];
+    this.noteSeq = 0;
+    this.submitted = undefined;
+    this.recordId = undefined;
+    this.recordCreatedAt = undefined;
+    this.replayOf = undefined;
+  }
+
+  private resetTour(announce = true): void {
+    const had = this.tour !== undefined;
+    this.tour = undefined;
+    this.currentStepId = undefined;
+    this.events = [];
+    this.doneSections.clear();
+    this.tourDoneFired = false;
+    this.completedAt = undefined;
+    this.finishedComplete = false;
+    this.openAtFinish = undefined;
+    this.reported.clear();
+    this.releaseWaiter('noTour');
+    if (had && announce) this.emit({ kind: 'cleared' });
+  }
+
+  clear(): void {
+    this.resetTour(false);
+    this.resetRecord();
+    this.pr = undefined;
+    this.emit({ kind: 'cleared' });
+  }
+
+  startTour(input: TourInput): Tour {
+    const taken = new Set<string>(['overview']);
+    for (const s of input.sections.flatMap((x) => x.steps)) if (s.id) taken.add(s.id);
+    const used = new Set<string>(['overview']);
+    let n = 0;
+    const nextId = (): string => {
+      let id: string;
+      do id = `s${++n}`; while (taken.has(id) || used.has(id));
+      return id;
+    };
+    const setting: Setting = { ...input.setting };
+    const steps: Step[] = [this.makeStep({ kind: 'overview', title: input.title, body: settingMarkdown(setting) }, 'overview', 0)];
+    const sections = input.sections.map((sec, i) => ({ title: sec.title, stepIds: i === 0 ? ['overview'] : [] as string[] }));
+    input.sections.forEach((sec, i) => {
+      for (const st of sec.steps) {
+        const id = st.id && !used.has(st.id) ? st.id : nextId();
+        used.add(id);
+        steps.push(this.makeStep(st, id, i));
+        sections[i].stepIds.push(id);
+      }
+    });
+    this.resetTourKeepWaiter();
+    this.touch();
+    this.tour = {
+      id: `tour-${this.now().getTime().toString(36)}`,
+      prId: this.pr?.id ?? '',
+      title: input.title,
+      setting,
+      mode: input.mode,
+      sections,
+      steps,
+      createdAt: this.iso(),
+    };
+    this.recordId = newRecordId(this.now());
+    this.recordCreatedAt = this.iso();
+    this.replayOf = undefined;
+    this.submitted = undefined;
+    this.currentStepId = 'overview';
+    this.emit({ kind: 'tour' });
+    return this.tour;
+  }
+
+  private resetTourKeepWaiter(): void {
+    this.events = [];
+    this.doneSections.clear();
+    this.tourDoneFired = false;
+    this.completedAt = undefined;
+    this.finishedComplete = false;
+    this.openAtFinish = undefined;
+    this.reported.clear();
+  }
+
+  private makeStep(input: StepInput, id: string, sectionIndex: number): Step {
+    return { ...input, id, sectionIndex, verdict: 'pending', thread: [], visited: false };
+  }
+
+  // ------------------------------------------------------------ edits
+
+  applyEdits(ops: EditOp[]): void {
+    const tour = this.tour;
+    if (!tour) return;
+    for (const op of ops) {
+      if (op.op === 'add') this.addStep(tour, op);
+      else if (op.op === 'update') this.updateStep(tour, op.id, op.patch);
+      else this.withdrawStep(tour, op.id, op.reason);
+    }
+    this.rebuildSections(tour);
+    this.emit({ kind: 'tour' });
+    this.checkCompletion();
+  }
+
+  private newId(tour: Tour): string {
+    const ids = new Set(tour.steps.map((s) => s.id));
+    let n = tour.steps.length;
+    while (ids.has(`s${n}`)) n++;
+    return `s${n}`;
+  }
+
+  private addStep(tour: Tour, op: Extract<EditOp, { op: 'add' }>): void {
+    const after = op.afterId ? tour.steps.find((s) => s.id === op.afterId) : undefined;
+    const sectionIndex = after?.sectionIndex ?? op.sectionIndex ?? tour.sections.length - 1;
+    const id = op.step.id && !tour.steps.some((s) => s.id === op.step.id) ? op.step.id : this.newId(tour);
+    const step = this.makeStep(op.step, id, sectionIndex);
+    let at: number;
+    if (after) at = tour.steps.indexOf(after) + 1;
+    else {
+      at = 0;
+      tour.steps.forEach((s, i) => { if (s.sectionIndex <= sectionIndex) at = i + 1; });
+    }
+    tour.steps.splice(at, 0, step);
+  }
+
+  private updateStep(tour: Tour, id: string, patch: Partial<StepInput>): void {
+    const step = tour.steps.find((s) => s.id === id);
+    if (!step) return;
+    const { id: _ignored, ...rest } = patch;
+    Object.assign(step, rest);
+    this.emit({ kind: 'step', stepId: id });
+  }
+
+  private withdrawStep(tour: Tour, id: string, reason: string): void {
+    const step = tour.steps.find((s) => s.id === id);
+    if (!step) return;
+    step.verdict = 'withdrawn';
+    step.withdrawnReason = reason;
+  }
+
+  private rebuildSections(tour: Tour): void {
+    for (let i = 0; i < tour.sections.length; i++) {
+      tour.sections[i].stepIds = tour.steps.filter((s) => s.sectionIndex === i).map((s) => s.id);
+    }
+  }
+
+  // ------------------------------------------------------------ navigation
+
+  getStep(id: string): Step | undefined {
+    return this.tour?.steps.find((s) => s.id === id);
+  }
+
+  setCurrent(stepId: string): void {
+    const step = this.getStep(stepId);
+    if (!step) return;
+    this.currentStepId = stepId;
+    this.touch();
+    const first = !step.visited;
+    step.visited = true;
+    this.emit({ kind: 'cursor' });
+    if (first) {
+      this.emit({ kind: 'step', stepId });
+      this.checkCompletion();
+    }
+  }
+
+  next(): Step | undefined {
+    return this.move(1);
+  }
+
+  prev(): Step | undefined {
+    return this.move(-1);
+  }
+
+  private move(dir: 1 | -1): Step | undefined {
+    const steps = this.tour?.steps;
+    if (!steps) return undefined;
+    let i = steps.findIndex((s) => s.id === this.currentStepId);
+    if (i < 0) i = dir === 1 ? -1 : steps.length;
+    for (i += dir; i >= 0 && i < steps.length; i += dir) {
+      if (steps[i].verdict !== 'withdrawn') {
+        this.setCurrent(steps[i].id);
+        return steps[i];
+      }
+    }
+    return undefined;
+  }
+
+  // ------------------------------------------------------------ human actions
+
+  setVerdict(stepId: string, verdict: Exclude<Verdict, 'withdrawn' | 'modified'>, reason?: RejectReason): void {
+    const step = this.getStep(stepId);
+    if (!step || step.verdict === 'withdrawn') return;
+    step.verdict = verdict;
+    this.touch();
+    if (verdict === 'rejected' && reason) step.rejectReason = reason;
+    else delete step.rejectReason;
+    delete step.editedBody; // the reviewer's text only lives with verdict 'modified'
+    this.checkCompletion();
+    this.emit({ kind: 'step', stepId });
+  }
+
+  modify(stepId: string, body: string): void {
+    const step = this.getStep(stepId);
+    if (!step || step.verdict === 'withdrawn') return;
+    const text = body.trim();
+    if (!text || text === step.body.trim()) return;
+    step.editedBody = text;
+    step.verdict = 'modified';
+    delete step.rejectReason;
+    this.touch();
+    this.checkCompletion();
+    this.emit({ kind: 'step', stepId });
+  }
+
+  ask(targetId: string, text: string): void {
+    const step = this.getStep(targetId);
+    const note = step ? undefined : this.noteList.find((n) => n.id === targetId);
+    if (!step && !note) return;
+    this.touch();
+    const at = this.iso();
+    (step ?? note)!.thread.push({ author: 'human', body: text, at });
+    this.enqueue({ type: 'question', stepId: targetId, text, at });
+    this.emit(step ? { kind: 'step', stepId: targetId } : { kind: 'notes' });
+  }
+
+  answer(stepId: string, text: string): void {
+    const step = this.getStep(stepId);
+    if (!step) return;
+    this.touch();
+    const at = this.iso();
+    step.answer = text;
+    step.visited = true;
+    this.enqueue({ type: 'answer', stepId, text, at });
+    this.checkCompletion();
+    this.emit({ kind: 'step', stepId });
+  }
+
+  /** Next unused note id: one past the highest number ever used (notes, queued events, earlier deletions). */
+  private freshNoteId(): string {
+    this.noteSeq = Math.max(this.noteSeq, this.maxNoteNumber());
+    return `n${++this.noteSeq}`;
+  }
+
+  private maxNoteNumber(): number {
+    let max = 0;
+    const see = (id: unknown): void => {
+      const m = /^n(\d+)$/.exec(typeof id === 'string' ? id : '');
+      if (m) max = Math.max(max, Number(m[1]));
+    };
+    for (const n of this.noteList) see(n.id);
+    for (const e of this.events) if (e.type === 'note') see(e.noteId);
+    return max;
+  }
+
+  addNote(anchor: Anchor, body: string): Note {
+    this.touch();
+    const at = this.iso();
+    const note: Note = { id: this.freshNoteId(), anchor: { ...anchor }, body, createdAt: at, thread: [] };
+    this.noteList.push(note);
+    this.enqueue({ type: 'note', noteId: note.id, text: body, anchor: note.anchor, at });
+    this.emit({ kind: 'notes' });
+    return note;
+  }
+
+  requestCheck(): CheckItem[] {
+    this.touch();
+    const items: CheckItem[] = [];
+    for (const s of this.tour?.steps ?? []) {
+      if (!CHECKED.includes(s.verdict)) continue;
+      const item: CheckItem = { stepId: s.id, title: s.title, verdict: s.verdict };
+      if (s.rejectReason) item.reason = s.rejectReason;
+      if (s.verdict === 'modified' && s.editedBody) item.text = s.editedBody.trim().slice(0, CHECK_TEXT_MAX);
+      items.push(item);
+    }
+    if (items.length > 0) {
+      this.enqueue({ type: 'check', items, at: this.iso() });
+      this.emit({ kind: 'waiting' });
+    }
+    return items;
+  }
+
+  // ------------------------------------------------------------ v1.2: notes and finishing (DD-26, DD-30)
+
+  get complete(): boolean {
+    return this.tourDoneFired;
+  }
+
+  get openCount(): number {
+    return (this.tour?.steps ?? []).filter((s) =>
+      s.verdict === 'pending' && (s.kind === 'issue' || (s.kind === 'question' && s.answer === undefined))).length;
+  }
+
+  /** Drops queued events that no longer apply (undelivered), e.g. the old text of an edited note. */
+  private dropEvents(match: (e: HumanEvent) => boolean): void {
+    this.events = this.events.filter((e) => !match(e));
+  }
+
+  editNote(noteId: string, body: string): boolean {
+    const note = this.noteList.find((n) => n.id === noteId);
+    const text = body.trim();
+    if (!note || !text || text === note.body.trim()) return false;
+    note.body = text;
+    this.touch();
+    this.dropEvents((e) => e.type === 'note' && e.noteId === noteId);
+    this.enqueue({ type: 'note', noteId, text, anchor: note.anchor, at: this.iso() });
+    this.emit({ kind: 'notes' });
+    return true;
+  }
+
+  deleteNote(noteId: string): Note | undefined {
+    const i = this.noteList.findIndex((n) => n.id === noteId);
+    if (i < 0) return undefined;
+    const [note] = this.noteList.splice(i, 1);
+    this.touch();
+    this.dropEvents((e) => (e.type === 'note' && e.noteId === noteId) || (e.type === 'question' && e.stepId === noteId));
+    this.emit({ kind: 'notes' });
+    return note;
+  }
+
+  /** Undo of deleteNote. A taken id gets a fresh one (the note is still restored); returns the restored note. */
+  restoreNote(note: Note): Note {
+    const restored = this.noteList.some((n) => n.id === note.id) ? { ...note, id: this.freshNoteId() } : note;
+    const m = /^n(\d+)$/.exec(restored.id);
+    if (m) this.noteSeq = Math.max(this.noteSeq, Number(m[1]));
+    const at = this.noteList.findIndex((n) => n.createdAt > restored.createdAt);
+    this.noteList.splice(at < 0 ? this.noteList.length : at, 0, restored);
+    this.touch();
+    this.enqueue({ type: 'note', noteId: restored.id, text: restored.body, anchor: restored.anchor, at: this.iso() });
+    this.emit({ kind: 'notes' });
+    return restored;
+  }
+
+  /** Complete: nothing to tell the agent (tourDone was queued). Otherwise the agent hears 'cancelled'. */
+  finish(mode: 'complete' | 'close' = 'complete'): ReviewStatus {
+    if (mode === 'complete' && !this.finishedComplete && !this.tourDoneFired) {
+      this.finishedComplete = true;
+      this.completedAt ??= this.iso();
+      if (this.openCount > 0) this.openAtFinish = this.openCount;
+    }
+    // A retry after a failed save (the review stays open) must not queue a second 'cancelled'.
+    if (!this.tourDoneFired && !this.events.some((e) => e.type === 'cancelled')) {
+      this.enqueue({ type: 'cancelled', at: this.iso() });
+      this.emit({ kind: 'waiting' });
+    }
+    return this.status;
+  }
+
+  get status(): ReviewStatus {
+    return this.tourDoneFired || this.finishedComplete ? 'completed' : 'open';
+  }
+
+  reply(targetId: string, body: string): boolean {
+    const step = this.getStep(targetId);
+    if (step) {
+      step.thread.push({ author: 'llm', body, at: this.iso() });
+      this.emit({ kind: 'step', stepId: targetId });
+      return true;
+    }
+    const note = this.noteList.find((n) => n.id === targetId);
+    if (!note) return false;
+    note.thread.push({ author: 'llm', body, at: this.iso() });
+    this.emit({ kind: 'notes' });
+    return true;
+  }
+
+  // ------------------------------------------------------------ completion
+
+  private sectionSatisfied(tour: Tour, index: number): boolean {
+    return tour.steps
+      .filter((s) => s.sectionIndex === index && s.verdict !== 'withdrawn')
+      .every((s) => {
+        if (s.kind === 'issue') return s.verdict !== 'pending';
+        if (s.kind === 'question') return s.answer !== undefined || s.verdict !== 'pending';
+        return s.visited;
+      });
+  }
+
+  /** Marks satisfied sections done; `silent` (loading a record) queues no events. */
+  private checkCompletion(silent = false): void {
+    const tour = this.tour;
+    if (!tour || this.tourDoneFired) return;
+    tour.sections.forEach((_, i) => {
+      if (this.doneSections.has(i) || !this.sectionSatisfied(tour, i)) return;
+      this.doneSections.add(i);
+      if (!silent && tour.steps.some((s) => s.sectionIndex === i && s.verdict !== 'withdrawn')) {
+        this.enqueue({ type: 'sectionDone', sectionIndex: i, at: this.iso() });
+      }
+    });
+    if (tour.sections.length > 0 && this.doneSections.size === tour.sections.length) {
+      this.tourDoneFired = true;
+      if (!silent) {
+        this.enqueue({ type: 'tourDone', at: this.iso() });
+        this.completedAt ??= this.iso();
+        this.emit({ kind: 'completed' });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ agent loop
+
+  private enqueue(e: HumanEvent): void {
+    this.events.push(e);
+    if (!this.waiter) return;
+    // Defer so events queued by one action (e.g. sectionDone + tourDone) are delivered together.
+    queueMicrotask(() => { if (this.events.length > 0) this.releaseWaiter('events'); });
+  }
+
+  private releaseWaiter(event: AwaitResult['event']): void {
+    this.waiter?.finish(event);
+  }
+
+  private sig(s: Step): string {
+    return `${s.verdict}|${s.rejectReason ?? ''}|${s.editedBody !== undefined ? 'e' : ''}`;
+  }
+
+  private deltas(): VerdictDelta[] {
+    const out: VerdictDelta[] = [];
+    for (const s of this.tour?.steps ?? []) {
+      if (s.verdict === 'withdrawn') continue;
+      if ((this.reported.get(s.id) ?? 'pending||') === this.sig(s)) continue;
+      const d: VerdictDelta = { stepId: s.id, verdict: s.verdict };
+      if (s.rejectReason) d.reason = s.rejectReason;
+      if (s.editedBody !== undefined) d.edited = true;
+      out.push(d);
+    }
+    return out;
+  }
+
+  private commitDeltas(): void {
+    for (const s of this.tour?.steps ?? []) this.reported.set(s.id, this.sig(s));
+  }
+
+  private progress(): AwaitResult['progress'] {
+    const need = (this.tour?.steps ?? []).filter((s) => (s.kind === 'issue' || s.kind === 'question') && s.verdict !== 'withdrawn');
+    const judged = need.filter((s) => s.verdict !== 'pending' || (s.kind === 'question' && s.answer !== undefined)).length;
+    const idleSeconds = this.lastActivity ? Math.max(0, Math.floor((this.now().getTime() - this.lastActivity) / 1000)) : 0;
+    return { judged, total: need.length, currentStepId: this.currentStepId, idleSeconds };
+  }
+
+  private snapshot(): AwaitResult {
+    const events = this.events;
+    this.events = [];
+    const verdicts = this.deltas();
+    this.commitDeltas();
+    const event = events.some((e) => e.type === 'cancelled') ? 'cancelled' : events.length ? 'events' : 'timeout';
+    const result: AwaitResult = { event, events, verdicts, progress: this.progress() };
+    if (events.length > 0) this.emit({ kind: 'waiting' }); // pending-event count changed: let the UI re-sync
+    return result;
+  }
+
+  private empty(event: AwaitResult['event']): AwaitResult {
+    return { event, events: [], verdicts: [], progress: this.progress() };
+  }
+
+  awaitHuman(waitMs: number, token?: Token): Promise<AwaitResult> {
+    this.releaseWaiter('cancelled');
+    if (!this.tour) return Promise.resolve(this.empty('noTour'));
+    if (this.events.length > 0 || waitMs <= 0) return Promise.resolve(this.snapshot());
+    if (token?.isCancellationRequested) return Promise.resolve(this.empty('cancelled'));
+    return new Promise<AwaitResult>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let sub: Disposable | void;
+      const waiter: Waiter = {
+        finish: (event) => {
+          if (this.waiter !== waiter) return;
+          this.waiter = undefined;
+          if (timer) clearTimeout(timer);
+          if (sub) sub.dispose();
+          this.agentWaiting = false;
+          this.emit({ kind: 'waiting' });
+          // A cancelled or superseded wait never consumes events: its result may never reach the
+          // agent, so queued events stay for the next awaitHuman call. A timeout reports the
+          // verdict changes made so far.
+          if (event === 'events' || event === 'timeout') resolve(this.snapshot());
+          else resolve(this.empty(event));
+        },
+      };
+      this.waiter = waiter;
+      timer = setTimeout(() => waiter.finish('timeout'), waitMs);
+      sub = token?.onCancellationRequested(() => waiter.finish('cancelled'));
+      this.agentWaiting = true;
+      this.emit({ kind: 'waiting' });
+    });
+  }
+
+  // ------------------------------------------------------------ review record
+
+  toRecord(now?: Date): ReviewRecord {
+    if (!this.pr) throw new Error('No PR is loaded, so there is nothing to record. Load a PR first.');
+    if (!this.tour) throw new Error('No review tour is running, so there is nothing to record. Start a tour first.');
+    if (!this.recordId) this.recordId = newRecordId(this.now());
+    const updatedAt = (now ?? this.now()).toISOString();
+    const rec: ReviewRecord = {
+      v: 3,
+      recordId: this.recordId,
+      createdAt: this.recordCreatedAt ?? this.tour.createdAt,
+      updatedAt,
+      status: this.status,
+      pr: this.pr,
+      tour: this.tour,
+      notes: this.noteList,
+    };
+    if (this.completedAt) rec.completedAt = this.completedAt;
+    if (this.openAtFinish) rec.openAtFinish = this.openAtFinish;
+    if (this.currentStepId) rec.cursor = this.currentStepId;
+    if (this.replayOf) rec.parentId = this.replayOf;
+    if (this.submitted) rec.submitted = this.submitted;
+    return clone(rec);
+  }
+
+  loadRecord(rec: ReviewRecord, mode: 'resume' | 'replay'): void {
+    if (!isReviewRecord(rec)) throw new Error('This review record is damaged or incomplete, so it cannot be loaded.');
+    const data = clone(rec); // validated first: a bad record leaves the session untouched
+    for (const s of data.tour.steps) if (!Array.isArray(s.thread)) s.thread = [];
+    if (Array.isArray(data.notes)) for (const n of data.notes) if (!Array.isArray(n.thread)) n.thread = [];
+    this.releaseWaiter('cancelled');
+    this.pr = data.pr;
+    this.tour = migrateTour(data.tour);
+    this.noteList = Array.isArray(data.notes) ? data.notes : [];
+    this.noteSeq = this.maxNoteNumber();
+    this.submitted = data.submitted;
+    this.events = [];
+    this.reported.clear();
+    this.doneSections.clear();
+    this.tourDoneFired = false;
+    this.currentStepId = 'overview';
+    // Both modes keep the record: replay only moves the cursor back to the overview (DD-32).
+    this.recordId = data.recordId;
+    this.recordCreatedAt = data.createdAt;
+    this.replayOf = undefined;
+    this.completedAt = data.completedAt;
+    this.finishedComplete = data.status === 'completed';
+    this.openAtFinish = data.openAtFinish;
+    if (mode === 'resume' && data.cursor && this.getStep(data.cursor)) this.currentStepId = data.cursor;
+    this.checkCompletion(true);
+    // Pre-filled verdicts can complete the tour while loading: stamp it silently (a v2 record has no stamp).
+    if (this.tourDoneFired && !this.completedAt) this.completedAt = data.updatedAt;
+    this.touch();
+    this.emit({ kind: 'pr' });
+    this.emit({ kind: 'tour' });
+    this.emit({ kind: 'notes' });
+  }
+
+  markSubmitted(info: Submitted): void {
+    this.submitted = info ? { ...info } : undefined;
+    this.emit({ kind: 'pr' });
+  }
+
+  // ------------------------------------------------------------ persistence
+
+  toJSON(): unknown {
+    const data: Persisted = {
+      v: 2,
+      pr: this.pr,
+      tour: this.tour,
+      notes: this.noteList,
+      noteSeq: this.noteSeq,
+      cursor: this.currentStepId,
+      events: this.events,
+      doneSections: [...this.doneSections],
+      tourDone: this.tourDoneFired,
+      reported: [...this.reported],
+      recordId: this.recordId,
+      recordCreatedAt: this.recordCreatedAt,
+      completedAt: this.completedAt,
+      finishedComplete: this.finishedComplete,
+      openAtFinish: this.openAtFinish,
+      replayOf: this.replayOf,
+      submitted: this.submitted,
+    };
+    return JSON.parse(JSON.stringify(data));
+  }
+
+  /** Accepts v2 data and older v1 data (no notes/record fields, 'unsure', 'intent'). */
+  restore(data: unknown): void {
+    if (typeof data !== 'object' || data === null) return;
+    const d = data as Partial<Persisted>;
+    this.releaseWaiter('cancelled');
+    this.pr = d.pr;
+    this.tour = d.tour ? migrateTour(d.tour) : undefined;
+    this.noteList = Array.isArray(d.notes) ? d.notes : [];
+    this.noteSeq = Math.max(typeof d.noteSeq === 'number' ? d.noteSeq : 0, this.maxNoteNumber());
+    this.currentStepId = d.cursor;
+    this.events = Array.isArray(d.events) ? d.events : [];
+    this.doneSections = new Set(Array.isArray(d.doneSections) ? d.doneSections : []);
+    this.tourDoneFired = d.tourDone === true;
+    this.reported = new Map(Array.isArray(d.reported) ? d.reported : []);
+    this.recordId = typeof d.recordId === 'string' ? d.recordId : undefined;
+    this.recordCreatedAt = typeof d.recordCreatedAt === 'string' ? d.recordCreatedAt : undefined;
+    this.replayOf = typeof d.replayOf === 'string' ? d.replayOf : undefined;
+    this.completedAt = typeof d.completedAt === 'string' ? d.completedAt : undefined;
+    this.finishedComplete = d.finishedComplete === true;
+    this.openAtFinish = typeof d.openAtFinish === 'number' ? d.openAtFinish : undefined;
+    this.submitted = d.submitted;
+    if (this.tour && !this.recordId) this.recordId = newRecordId(this.now());
+    this.emit({ kind: 'pr' });
+    this.emit({ kind: 'tour' });
+    this.emit({ kind: 'notes' });
+  }
+}

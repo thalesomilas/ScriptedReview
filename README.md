@@ -1,0 +1,199 @@
+# PRWalker
+
+**Let your Copilot agent walk you through a pull request.**
+
+PRWalker is a lightweight VS Code extension. An LLM (Copilot agent mode, with any model) reviews a pull request and then *walks you through it in the editor*: it opens the diff at the right spot, shows each finding inline on the exact lines, asks you what it cannot know, and adapts the rest of the tour to your verdicts. You never have to hunt for the code.
+
+## 30-second pitch
+
+- **Ordered walk, not a wall of text.** The agent orders the review by data flow and concern, and opens each step centred on its anchor line.
+- **Inline findings.** Each finding is a native comment thread on the exact lines, with severity, confidence, category, the consequence (`why`), how to verify it, and an optional suggested replacement.
+- **Buttons you can see.** Accept, reject, modify or skip each finding with the links under it. Walk with **Next** and **Previous** in the status bar. Keyboard shortcuts also work.
+- **Your own comments.** Add a comment on any line, edit it, or delete it with Undo.
+- **Scenario, not a list.** The review opens with the domain, the existing design and the design change. Context steps explain the code on visible comments.
+- **Saved in your repository.** Each review is saved in a `.pr` folder. Reopen it later and continue where you stopped. PRWalker never commits it.
+- **Copilot when you ask.** Opening or resuming a review does not call Copilot. Copilot is contacted only when you click **Ask Copilot**, **Answer** or **Check with Copilot**.
+- **Check and submit.** Ask Copilot to check your verdicts. Submit the accepted and modified findings and your comments as one GitHub review, after a preview and a confirmation.
+- **Feedback loop.** Your verdicts flow back to the agent, which drops the kinds of findings you keep rejecting and answers your questions in the thread.
+- **Strict by design.** The agent's tour must fit hard caps (for example, 10 issues and 100 words per body). Invalid tours are rejected with instructive errors, so noise stays out of your view.
+- **Read-only.** PRWalker never touches your working tree, index or current branch.
+
+## How it works
+
+```
+You:    "PRWalker: Review a PR…"  →  #42 (or two refs), quick or full
+Agent:  prwalker_loadPR       fetch refs/pull/42/head (or the refs you gave), pin SHAs, list files
+Agent:  prwalker_getDiff      read the diff of the files it needs (base/head line numbers)
+Agent:  prwalker_startTour    author a validated tour; errors come back and nothing renders
+You:    walk the tour: overview → sections → steps, judge each finding with its buttons
+Agent:  prwalker_awaitHuman   receives questions, section completions and verdict deltas
+Agent:  prwalker_editTour     withdraws findings you rejected, adds or updates steps
+Agent:  prwalker_reply        answers your question in the step's thread
+You:    "Check with Copilot" → Copilot reviews your accepts, rejects and modifications in each thread
+You:    "Finish Review" → the review is saved as completed and its report is written; "Close Review" keeps it in progress
+You:    "Submit Review…" → preview, confirm → one GitHub review on the PR (GitHub only)
+```
+
+Tour content is git content pinned to commit SHAs (`prwalker-git:` URIs), so line numbers stay stable for the whole review. The diff base is `merge-base(base, head)`.
+
+## Walking the review
+
+Every step has visible controls. You do not need a shortcut.
+
+- **Next** and **Previous** are in the status bar at the bottom (`← Previous`, the position such as `3/6 · 1 open`, and `Next →`). They are also in the title bar of the diff and in the links under each comment.
+- **Judge a finding** with the links under its first comment: **Accept**, **Reject**, **Modify** or **Skip** for a finding; **Answer** for a question. Reject asks for a reason, such as false positive, nit or out of scope. Modify changes the text of the finding in place, with Save or Cancel.
+- **Ask Copilot** under any step asks the agent about that step. **Add my comment** adds your own comment on the step's lines.
+- The overview explains the walk in a short "How to walk" section.
+
+The first time a review opens, PRWalker asks once whether to show the side bar's view buttons all the time. If you answer **Show Always**, PRWalker sets `workbench.view.alwaysShowHeaderActions` to `true` in your user settings. If you answer **Not Now**, it does not ask again and the setting is not changed.
+
+### How commented lines are marked
+
+- The line of the current step has a thick left border in the colour of its kind (orange for an issue, blue for context, purple for a question), a light tint, and a label after the first line, for example `◀ 2/6 · Context`. For an issue the label shows the severity.
+- Lines of other steps in the open file have a thin left border in their kind's colour and a short label such as `● 4/6`.
+- Lines with your own comment have a thin left border in the note colour (yellow).
+- The colours are theme colours. You can change them with `prwalker.issueAccent`, `prwalker.contextAccent`, `prwalker.questionAccent` and `prwalker.noteAccent`.
+
+### Your own comments
+
+- **Add a comment:** click **Add Comment** in the title bar of the diff, use **Add my comment** under a step, choose Add Comment in the editor's context menu, or click the gutter `+` next to a line. A draft opens. Type your text and click **Save Comment**, or click **Cancel** to drop the draft.
+- **Edit:** click the **Edit** button on your comment, change the text, and click **Save** or **Cancel**.
+- **Delete:** click the **Delete** button on your comment. It is removed at once, and VS Code shows a message with **Undo**.
+- Copilot is told about your comments and answers them in the same thread. An edited comment is sent again. A deleted comment that Copilot has not received yet is never sent.
+
+## Reviews
+
+Each review is saved while you work. You can stop at any time and come back later.
+
+### Where reviews are saved
+
+Each review is saved in a folder in your repository:
+
+```
+<repo>/.pr/<key>/review.json    the review (verdicts, comments, position)
+<repo>/.pr/<key>/review.md      the report, for reading or sharing
+```
+
+The key names the PR or branch and the head commit, for example `pr-42@1a2b3c4` for a GitHub PR, `mr-42@1a2b3c4` for a GitLab MR, or `feature-improvements@280dd01` for a branch range. A second review of the same PR and commit gets a suffix, such as `-2`.
+
+- The folder name is set by `prwalker.reviewFolder` (default `.pr`).
+- Both files are rewritten as you work.
+- The files hold no absolute paths. They can be opened on another machine.
+- Do not hand-edit `review.json` while that review is open. PRWalker rewrites it on the next save, so your edit is lost. Close the review first, then edit the file.
+- PRWalker never commits, pushes or edits `.gitignore`. To keep reviews out of git, add `.pr/` to your `.gitignore`. To share them, commit the folder.
+
+### The Reviews view
+
+Every review is in one of three states:
+
+- **Open in the walkthrough:** the review is loaded in the Tour view, with its comments, marks and status bar. At most one review is open at a time.
+- **In progress:** saved and closed. You can continue it at any time.
+- **Completed:** saved and closed, after you finished it.
+
+The **Reviews** view in the PRWalker side bar lists the saved reviews in two groups, **In progress** and **Completed**, newest first. The open review is marked "● open".
+
+- **Open** (click a review, or use the context menu): the review opens at the step where you stopped, with the same verdicts, comments and answers. No chat is opened and Copilot is not called. Copilot joins when you click **Ask Copilot**, **Answer** or **Check with Copilot**. Opening another review closes the current one first, and it is saved.
+- **Replay from Start:** opens the same review at the overview step. No copy is made. Changes you make are saved into the same review.
+- **Open Report:** opens `review.md`.
+- **Search Reviews…** (title bar of the Reviews view): finds a review by its title, PR or branch, commit, status or step titles. Picking one opens it. The view also filters as you type.
+- **Reveal in File Explorer** shows the folder.
+- **Delete Review:** select one or more reviews and remove their folders after one confirmation that lists them. If a selected review is open, it is closed first.
+
+Reviews made with v1.1 are listed as older storage. Opening one moves it into `.pr`.
+
+### Finishing and closing
+
+- **Close Review** closes the walkthrough without a dialog. The review stays in progress. The Tour view returns to its welcome.
+- **Finish Review** ends the review. If you judged every finding, it closes without a dialog. The review is saved as completed, and a message shows where the report is, with **Open Report**.
+- When the last finding is judged, PRWalker tells you the review is complete, with **Open Report**, **Submit Review…** (GitHub only) and **Finish Review**.
+- If findings are still open, PRWalker shows a dialog that says how many are open. Click **Finish Anyway** to complete the review; the open findings are listed in the report. Click **Close for Now** to keep it in progress. Click **Show Open Finding** to go to the first one.
+- Leaving the walkthrough, by any of these ways, always saves the review and clears the Tour view. Nothing is left half-ended.
+
+## Tools (for the agent)
+
+| Tool | Purpose |
+|---|---|
+| `prwalker_loadPR` | Load a PR/MR (`#42`, `!42`, a GitHub or GitLab URL) or two refs (`head`, `base`). Returns refs, title, commits and a compact file list. No hunks. |
+| `prwalker_getDiff` | Unified diff of one file, annotated `BASE\|HEAD\|op text`. Paged with a cursor. |
+| `prwalker_startTour` | Start a scenario: title, setting (domain, existing design, design change), mode (`quick` or `full`), sections and steps. Validated first. |
+| `prwalker_editTour` | Add, update or withdraw steps of the running tour. Withdrawn steps stay visible with their reason. |
+| `prwalker_reply` | Append an agent reply to a step's comment thread. |
+| `prwalker_awaitHuman` | Long-poll for the next human event (question, answer, section done, tour done) or timeout. `waitSeconds: 0` returns the current state. |
+
+## Keys
+
+Keyboard shortcuts are optional. Each one has a visible button, and the shortcut appears in the button's tooltip. They are active while a review is open (`prwalker.active`).
+
+| Key | Command |
+|---|---|
+| `Alt+]` | Next step |
+| `Alt+[` | Previous step |
+| `Alt+A` | Accept |
+| `Alt+R` | Reject (optional reason: false positive, already handled, out of scope, nit, disagree) |
+| `Alt+M` | Modify (edit the finding in place, Save or Cancel) |
+| `Alt+S` | Skip (not decided now) |
+| `Alt+Q` | Ask Copilot |
+| `Alt+N` | Add a comment on the current line or selection |
+
+Other commands: Review a PR…, Open Step, Answer Question…, Check with Copilot, Open Report, Finish Review, Close Review, Search Reviews…, Submit Review… (GitHub), Set GitLab Token….
+
+Views: **PRWalker** (the scenario: sections and steps), **PRWalker Changes** (changed files with `+a −d`, reviewed files marked) and **Reviews** (saved reviews). Changed lines are green on the head side and red on the base side.
+
+## Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `prwalker.host` | `auto` | `auto`, `github`, `gitlab` or `git`. How PR numbers are interpreted. |
+| `prwalker.defaultRemote` | `origin` | Remote used to fetch PRs/MRs when not given. |
+| `prwalker.fetchMetadata` | `true` | Fetch the PR/MR title and description from the host API (optional). |
+| `prwalker.gitlabApiUrl` | `""` | GitLab API base URL. Empty: derived from the remote. |
+| `prwalker.awaitTimeoutSeconds` | `300` | Default wait of `prwalker_awaitHuman` (10 to 1800). |
+| `prwalker.maxIdleMinutes` | `15` | After this long without any PRWalker action, Copilot is told to stop waiting. Copilot waits again when you click **Ask Copilot**. `0` = wait forever. |
+| `prwalker.reviewFolder` | `.pr` | Folder in the repository where reviews are saved. |
+| `prwalker.submitEvent` | `COMMENT` | Review event used by **Submit Review…**: `COMMENT`, `REQUEST_CHANGES` or `APPROVE`. You can change it in the picker. |
+| `prwalker.diffContextLines` | `3` | Context lines around changes in `getDiff` (0 to 20). |
+| `prwalker.limits.maxSteps` | `20` | Maximum steps in a tour. |
+| `prwalker.limits.maxIssues` | `10` | Maximum issue steps. |
+| `prwalker.limits.maxQuestions` | `3` | Maximum question steps. |
+| `prwalker.limits.maxBodyWords` | `100` | Maximum words in a step body. |
+| `prwalker.limits.maxContextWords` | `60` | Maximum words in a context step body. |
+
+## Setup (development)
+
+Requirements: git on the PATH (or `git.path`), and a VS Code 1.100 or newer build for running the extension. The dev toolchain uses a portable Node 24 in `.tools/`, so no global Node is needed.
+
+```bash
+# Git Bash on Windows: put the portable node/npm on PATH
+source scripts/env.sh
+
+npm run build            # bundle to dist/extension.js (fails if over 200 KB)
+npm run typecheck        # tsc --noEmit, strict
+npm test                 # vitest unit tests for src/core
+npm run test:integration # bundles the smoke test and runs it in VS Code with a fixture repo
+npm run check            # typecheck + build + unit tests
+npm run package          # .vsix via vsce
+```
+
+The integration test uses the cached VS Code in `.vscode-test/`, or the executable in `VSCODE_EXECUTABLE_PATH`. Its fixture repository is recreated in `.vscode-test/fixture-repo` on each run.
+
+`npm install` is already done in this workspace. Do not run it again unless you need to change dependencies.
+
+## Privacy and safety
+
+- **No telemetry.** The extension makes no network calls of its own, except git fetch and the optional PR/MR metadata request to GitHub or GitLab.
+- **Copilot only on request.** PRWalker sends nothing to Copilot until you ask for it with a button.
+- **Read-only.** Fetched refs live under `refs/prwalker/*`. The working tree, index and current branch are never changed. Content is read with `git show` at pinned SHAs.
+- **Reviews stay local.** Reviews are written to `.pr` in your repository. They hold no absolute paths. PRWalker does not commit them.
+- **No shell.** Git runs through `execFile` with argument arrays. LLM-supplied refs and paths are validated (no leading `-`, no `..`, no absolute paths, no shell metacharacters), and `--` is used before paths.
+- **Tokens** (GitLab) are stored in VS Code SecretStorage, not in settings or the repo.
+- **Markdown** in comments is trusted only for the PRWalker commands that its buttons use.
+- **Workspace trust.** PRWalker runs git in the workspace, so it is not supported in untrusted workspaces.
+
+## Status
+
+v1.2 (unreleased). See `CHANGELOG.md`. Out of scope for v1: an MCP server, applying suggestions, and learning across PRs. The requirements, design and architecture documents are `requirements.md`, `dd.md` and `arch42.md`. Traceability is in `docs/traceability.md`. A checklist for trying it with a real Copilot model is in `docs/manual-test.md`.
+
+## Troubleshooting (Windows)
+
+- **vitest reports "Cannot read properties of undefined (reading 'config')" and 0 tests:** vitest was started from a lowercase drive letter (`d:\…`) and loaded itself twice. `npm test` goes through `scripts/vitest.mjs`, which normalizes the drive letter, so use `npm test` (or `node scripts/vitest.mjs run <file>`) instead of `npx vitest`.
+- **Integration tests fail with "Cannot find module …fixture-repo":** `ELECTRON_RUN_AS_NODE=1` is inherited from a VS Code terminal. `scripts/run-integration.mjs` clears it, so run tests through that script (`npm run test:integration`).

@@ -1,0 +1,8 @@
+node_modules/
+.tools/
+.vscode-test/
+dist/
+out/
+*.vsix
+.pairs/
+out/integration.log

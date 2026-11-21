@@ -1,0 +1,108 @@
+# Changelog
+
+All notable changes to PRWalker are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
+
+## Unreleased
+
+### v1.2
+
+#### Added
+
+- Visible, labelled buttons for every walk action (FR-80). The links under each finding are Accept, Reject, Modify, Skip (or Answer for a question), and Previous, Next, Ask Copilot and Add my comment on every step. Shortcuts are shown in tooltips only (DD-24).
+- Status bar Previous, position with open count, and Next while a review is open. The diff title bar has Previous, Next, Add Comment and Finish Review (FR-82).
+- A one-time offer to show the side bar's view buttons all the time. It changes `workbench.view.alwaysShowHeaderActions` only if the reviewer agrees (FR-83).
+- Commented lines stand out: a coloured left border, a tint and a label such as `◀ 2/6 · Context` on the current step, a thin border on other steps, and a note colour for the reviewer's comments (FR-84, DD-25).
+- Own comments on any line, through Add Comment, the gutter "+", the editor context menu, `Alt+N` and "Add my comment". Each opens a draft with Save Comment and Cancel (FR-85, DD-26).
+- Edit and Delete for the reviewer's own comments. Delete offers Undo (FR-86).
+- Reviews are saved in `<repo>/.pr/<key>/` as `review.json` and `review.md`. The key names the PR or branch and the head commit, for example `feature-improvements@280dd01`. A second review of the same commit gets a suffix. The folder is set by `prwalker.reviewFolder` (FR-87).
+- Reviews view with In progress and Completed groups. Actions: Open, Open Report, Replay from Start, Reveal in File Explorer and Delete Review (FR-89, FR-91, DD-28).
+- **Close Review** closes the walkthrough without a dialog and keeps the review in progress. Leaving the walkthrough always saves the review and clears the Tour view (FR-96, DD-32).
+- **Search Reviews…** in the Reviews view title bar finds a review by title, PR or branch, commit, status or step titles (FR-97).
+- Delete Review works on several selected reviews, with one confirmation that lists the folders (FR-91).
+- Opening a review continues at the last step, with the same verdicts, comments and cursor. No chat is opened (FR-90).
+- Completion notice with Open Report, Submit Review… (GitHub) and Finish Review (FR-94).
+- `review.md`, a readable report with the verdicts, the setting, accepted and modified findings, skipped items, answers, comments and context steps read (FR-95).
+- Setting `prwalker.reviewFolder`.
+
+#### Changed
+
+- Copilot is called only when the reviewer asks. Ask Copilot, Answer and Check with Copilot open Copilot Chat at once. Opening, resuming and judging never open chat (FR-92, DD-29).
+- "End Tour" is now **Finish Review**. A complete review closes without a dialog. With open findings, an information dialog offers Finish Anyway (completed, open findings listed in the report), Close for Now (stays in progress) and Show Open Finding (FR-93, DD-30, DD-32).
+- Each review is in one of three states: open in the walkthrough, in progress or completed. One review has one record and one folder (DD-32).
+- Record v3: `status` (`open` or `completed`), `completedAt` and `cursor`. Records v2 still open (FR-88).
+- The overview has a "How to walk" section that names the buttons, in place of the shortcut list (DD-24).
+- The v1.1 Export Review Record command is replaced by Reveal in File Explorer. Replay Review is replaced by Replay from Start in the Reviews view, which opens the same review instead of a copy (FR-72 revised, DD-32). Export Review becomes Open Report.
+- Records from v1.1 in the extension storage are listed as older storage. They move to `.pr` when opened (FR-89).
+
+#### Fixed
+
+- Finishing a complete review no longer tells Copilot that the review was cancelled (DD-30).
+- The saved record no longer contains the absolute repository path (`pr.repoRoot` is stored as `.`) (DD-31, FR-88).
+- The report counts context steps as read instead of showing them as `pending` (DD-31).
+- The saved file name comes from the PR or branch and the commit, not from the tour title (DD-31).
+
+#### Fixed (review hardening)
+
+- A review that cannot be saved (for example a read-only `.pr` folder) shows one error. Closing it asks first: **Close Anyway** is the only way to drop unsaved changes.
+- Deleting the open review waits for its pending save, so the folder is not written again after the delete.
+- A damaged review in `.pr` is skipped in the Reviews view. The other reviews still list.
+- A review file that cannot be parsed is never overwritten by a new review of the same commit.
+- Comment ids stay unique after comments are deleted and restored.
+- Copilot is told about your questions and comments as soon as they are queued, and the Send to Copilot button shows when there is something to send.
+- **Close Review** and **Finish Review** work for a tour that is out of date with the PR.
+- The right-click menu on a Reviews group (such as "In progress") no longer offers Delete Review or the other review actions.
+- Text from Copilot cannot run a command: a link such as `[x](command:prwalker.accept)` shows as plain text.
+- Your draft comment stays open when Copilot edits the tour, and when you click the open review again.
+- Undo works after you delete a comment and add another one.
+- A damaged review file shows an error and the open review stays open.
+- Saving survives a short file lock on Windows (the write is retried).
+- The Reviews view refreshes when a review folder is deleted, and does not flicker after PRWalker's own save.
+- `prwalker.reviewFolder` values with `:`, `.` or empty segments are rejected and the default `.pr` is used.
+- Saved files contain no absolute path to the repository or to your home folder.
+- Delete Review removes only PRWalker's files and keeps any other file in the folder.
+- Loading a PR with the agent tool saves the open review first.
+- **Open Report** is offered only when the report exists. It is written first if needed.
+- The Replay from Start message says: "Opened at the first step. Your answers are kept."
+- Ask, Answer and Check show "Sent to Copilot" in the status bar. "Nothing judged yet." now reads "Nothing to check yet — accept, reject or skip a finding first."
+- A finish or submit button on a notification for a review that is already closed says "That review is already closed."
+- Clicking the open review in the Reviews view re-opens its current step without closing it.
+- A file path with brackets, such as `pages/[id].tsx`, opens correctly from a finding.
+
+## 0.1.0 (unreleased)
+
+First version.
+
+### Added
+
+- Load a pull request from two git refs (`base`, `head`), a GitHub PR (`#42`, URL) or a GitLab MR (`!42`, URL), without touching the working tree. The diff base is the merge-base, and both sides are pinned to SHAs.
+- Language Model Tools for Copilot agent mode: `prwalker_loadPR`, `prwalker_getDiff`, `prwalker_startTour`, `prwalker_editTour`, `prwalker_reply` and `prwalker_awaitHuman`.
+- Strict tour validation with instructive errors: caps on steps, issues, questions and words; anchor checks against the pinned SHA; warnings for issues far from the changed hunks.
+- Guided walkthrough: side-by-side diff opened and centred on each step, findings as native comment threads, and a PRWalker tree view with progress in the status bar.
+- One-key verdicts (accept, reject with reason, unsure) and Ask, with human events delivered back to the agent.
+- Review playbook command ("PRWalker: Review a PR…") that opens Copilot Chat in agent mode with a prefilled prompt.
+- Export Review: a markdown summary with accepted findings, unsure items and answered questions. Rejected items are counted per reason.
+- Tour and verdict state persisted per workspace and restored after a window reload. A tour is marked stale when its SHAs are gone.
+- Settings under `prwalker.*` for host detection, default remote, metadata, limits and the await timeout.
+
+- Scenario opening: `prwalker_startTour` requires a `setting` (domain, existing design, design change), shown as the first step.
+- Verdicts accept, modify (in-place edit saved as the reviewer's text), reject (with reason) and skip. `unsure` is renamed to `skipped`.
+- Reviewer's own comments on any PR line (**Add Comment**, `Alt+N`), delivered to the agent as `note` events that it answers in the thread.
+- **Check with Copilot** sends every judged step (verdict, reason, modified text) to the agent as a `check` event.
+- Review records: every review is saved automatically to the extension storage. **Replay Review…** reopens a record from the beginning with its answers pre-filled, without a model call. **Export Review Record…** saves a JSON copy.
+- **Submit Review…** (GitHub) posts the accepted and modified findings and your comments as one review, after a preview and a modal confirmation. Lines GitHub cannot anchor go into the review body. The LLM has no tool to submit.
+- **PRWalker Changes** view lists the changed files with `+a −d` counts and marks reviewed files. Changed lines are highlighted in the diff.
+
+### Changed
+
+- **Edit Finding Text** edits the finding in place in its comment thread, multi-line, with Save and Cancel. Steps without a thread fall back to an input box.
+- `prwalker_awaitHuman` never loses events: a cancelled or superseded wait leaves queued events for the next call. Timeouts report the verdict changes made so far.
+- New setting `prwalker.maxIdleMinutes` (default 15): after that much inactivity, Copilot is told to stop polling instead of looping. **Send to Copilot** resumes.
+- The comment reply box shows a prompt ("Ask Copilot about this step…").
+- Tool schemas no longer use `$ref`/`definitions`, and the `prwalker_startTour` description fits the 1024-character limit of OpenAI-style models.
+- `npm test` runs vitest through `scripts/vitest.mjs`, which fixes "0 tests" when it is started from a lowercase drive letter on Windows.
+
+### Safety
+
+- Git runs through `execFile` with argument arrays. Refs and paths from the LLM are validated, and `--` is used before paths.
+- Renames, binary files, non-ASCII paths and added or deleted files are handled.
+- No telemetry. The only network calls are git fetch and the optional PR/MR metadata request.

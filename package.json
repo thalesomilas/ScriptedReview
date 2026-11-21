@@ -1,0 +1,1271 @@
+{
+  "name": "prwalker",
+  "displayName": "PRWalker",
+  "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, one-key verdicts, live Q&A.",
+  "version": "0.1.0",
+  "publisher": "prwalker",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "keywords": [
+    "code review",
+    "pull request",
+    "copilot",
+    "llm",
+    "tour"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "PRWalker runs git in the workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languageModelTools": [
+      {
+        "name": "prwalker_loadPR",
+        "toolReferenceName": "prwalkerLoadPR",
+        "displayName": "PRWalker: Load PR",
+        "userDescription": "Fetch a PR/MR or ref range locally (read-only) and summarize changed files.",
+        "modelDescription": "Load a pull request (GitHub), merge request (GitLab) or any two git refs from the current workspace repository WITHOUT touching the working tree. Returns PR title/body, commits and a compact changed-file list (status, +/-, binary). Call this first. Then call prwalker_getDiff only for files you need. Then build a tour with prwalker_startTour.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(git-pull-request)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "pr": {
+              "type": "string",
+              "description": "PR/MR number ('42', '#42', '!42') or URL (GitHub pull URL or GitLab merge_requests URL). Omit when using head/base refs."
+            },
+            "head": {
+              "type": "string",
+              "description": "Head ref/branch/sha to review (git mode)."
+            },
+            "base": {
+              "type": "string",
+              "description": "Base ref. Default: remote default branch. The diff base is merge-base(base, head)."
+            },
+            "remote": {
+              "type": "string",
+              "description": "Remote name to fetch from. Default: the remote matching the URL, else 'origin'."
+            }
+          }
+        }
+      },
+      {
+        "name": "prwalker_getDiff",
+        "toolReferenceName": "prwalkerGetDiff",
+        "displayName": "PRWalker: Get file diff",
+        "userDescription": "Read the diff of one changed file with base/head line numbers.",
+        "modelDescription": "Return the unified diff of ONE file of the loaded PR. Each line is formatted 'BASE|HEAD|op text' with 1-based line numbers (blank when absent) — use these HEAD numbers (or BASE for deleted code, side='base') as step anchors. Large diffs are paged: pass the returned cursor to continue.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(diff)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "Path from the prwalker_loadPR file list."
+            },
+            "context": {
+              "type": "number",
+              "description": "Context lines around changes (default 3, max 20)."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "Continuation cursor from a previous page."
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      },
+      {
+        "name": "prwalker_startTour",
+        "toolReferenceName": "prwalkerStartTour",
+        "displayName": "PRWalker: Start tour",
+        "userDescription": "Show the review to the user as a guided walkthrough in the editor.",
+        "modelDescription": "Start the guided walkthrough the human follows in the editor. First give the 'setting' (domain, existingDesign, designChange: short, it becomes the overview step), then sections (acts) of steps (scenes) ordered by data flow/concern, not file order. Kinds: 'context' (explain code, <=60 words), 'issue' (finding: needs severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical/generated 'files'). Anchor context/issue/question steps to exact lines from prwalker_getDiff (side 'head' default, 'base' for deleted code). Validator caps: <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words; low-confidence minor/nit issues are rejected (drop them or ask). Skip what linters catch. On ERRORS fix all and call again. Then loop on prwalker_awaitHuman: answer questions with prwalker_reply, adapt with prwalker_editTour, stop at 'tourDone'.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(play)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "setting": {
+              "type": "object",
+              "description": "Opening context of the review, shown as the overview.",
+              "properties": {
+                "domain": {
+                  "type": "string",
+                  "description": "What kind of system/feature this is, 1-2 sentences (max 40 words)."
+                },
+                "existingDesign": {
+                  "type": "string",
+                  "description": "How it works today, 2-4 sentences (max 80 words)."
+                },
+                "designChange": {
+                  "type": "string",
+                  "description": "What the PR changes and why, 2-4 sentences (max 80 words)."
+                }
+              },
+              "required": [
+                "domain",
+                "existingDesign",
+                "designChange"
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "quick",
+                "full"
+              ],
+              "description": "quick: issues+questions only; full: also context steps."
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "context",
+                            "issue",
+                            "question",
+                            "skim"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "type": "string",
+                          "description": "Markdown."
+                        },
+                        "anchor": {
+                          "type": "object",
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "line": {
+                              "type": "number"
+                            },
+                            "endLine": {
+                              "type": "number"
+                            },
+                            "side": {
+                              "type": "string",
+                              "enum": [
+                                "head",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "line"
+                          ]
+                        },
+                        "severity": {
+                          "type": "string",
+                          "enum": [
+                            "blocker",
+                            "major",
+                            "minor",
+                            "nit"
+                          ]
+                        },
+                        "confidence": {
+                          "type": "string",
+                          "enum": [
+                            "high",
+                            "medium",
+                            "low"
+                          ]
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "bug",
+                            "security",
+                            "performance",
+                            "design",
+                            "maintainability",
+                            "test",
+                            "readability"
+                          ]
+                        },
+                        "why": {
+                          "type": "string",
+                          "description": "One sentence: the concrete consequence."
+                        },
+                        "verify": {
+                          "type": "string",
+                          "description": "How the human can verify (test, command, place to look)."
+                        },
+                        "suggestion": {
+                          "type": "string",
+                          "description": "Replacement code for the anchor range."
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "file": {
+                                "type": "string"
+                              },
+                              "line": {
+                                "type": "number"
+                              },
+                              "side": {
+                                "type": "string",
+                                "enum": [
+                                  "head",
+                                  "base"
+                                ]
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "file",
+                              "line"
+                            ]
+                          }
+                        },
+                        "question": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "text"
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "title",
+                        "body"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "steps"
+                ]
+              }
+            }
+          },
+          "required": [
+            "title",
+            "setting",
+            "mode",
+            "sections"
+          ]
+        }
+      },
+      {
+        "name": "prwalker_editTour",
+        "toolReferenceName": "prwalkerEditTour",
+        "displayName": "PRWalker: Edit tour",
+        "userDescription": "Adapt the running walkthrough (add, update or withdraw steps).",
+        "modelDescription": "Adapt the running tour based on the human's verdicts and answers. ops: {op:'add', afterId?, sectionIndex?, step}, {op:'update', id, patch}, {op:'withdraw', id, reason}. Withdrawn steps stay visible with the reason. Same validation rules as prwalker_startTour.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(edit)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ops": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "add",
+                      "update",
+                      "withdraw"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "afterId": {
+                    "type": "string"
+                  },
+                  "sectionIndex": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "object",
+                    "description": "Same shape as a prwalker_startTour step."
+                  },
+                  "patch": {
+                    "type": "object",
+                    "description": "Partial step fields to change."
+                  }
+                },
+                "required": [
+                  "op"
+                ]
+              }
+            }
+          },
+          "required": [
+            "ops"
+          ]
+        }
+      },
+      {
+        "name": "prwalker_reply",
+        "toolReferenceName": "prwalkerReply",
+        "displayName": "PRWalker: Reply in thread",
+        "userDescription": "Answer the user's question inside the step's comment thread.",
+        "modelDescription": "Post a markdown reply into a comment thread in the editor. stepId is a step id or a note id (e.g. 'n1'). Use it to answer a 'question', 'note' or 'check' event from prwalker_awaitHuman so the answer appears next to the code. Keep it short (<=120 words); cite file:line.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(comment)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "stepId": {
+              "type": "string",
+              "description": "A step id, or a note id such as 'n1'."
+            },
+            "body": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "stepId",
+            "body"
+          ]
+        }
+      },
+      {
+        "name": "prwalker_awaitHuman",
+        "toolReferenceName": "prwalkerAwaitHuman",
+        "displayName": "PRWalker: Wait for reviewer",
+        "userDescription": "Wait until you ask a question, finish a section or finish the tour.",
+        "modelDescription": "Wait for the human walking the tour. Resolves on the next event: 'question' (human asks you about a step: answer with prwalker_reply), 'answer' (human answered your question step: reconsider dependent steps), 'note' (human commented on a line: answer with prwalker_reply on the note id), 'check' (human asks you to check the judged steps: answer each item on its step id, agree or explain why not), 'sectionDone', 'tourDone' (summarize accepted findings and stop), 'cancelled'. Also returns verdict changes (accepted/modified/rejected+reason/skipped) since the last call — adapt the remaining tour with prwalker_editTour (e.g. two 'nit' rejections => withdraw remaining nits; 'already-handled' => re-check similar steps). Every result ends with a 'next:' line — follow it (on 'timeout' it says to call again, or to stop polling if the human has been away long). waitSeconds=0 returns current state immediately.",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(watch)",
+        "tags": [
+          "prwalker",
+          "code-review"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "waitSeconds": {
+              "type": "number",
+              "description": "0..1800, default from settings (300)."
+            }
+          }
+        }
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "prwalker",
+          "title": "PRWalker",
+          "icon": "$(git-pull-request)"
+        }
+      ]
+    },
+    "views": {
+      "prwalker": [
+        {
+          "id": "prwalker.tour",
+          "name": "Tour",
+          "icon": "$(checklist)"
+        },
+        {
+          "id": "prwalker.changes",
+          "name": "PRWalker Changes",
+          "icon": "$(diff)",
+          "when": "prwalker.active"
+        },
+        {
+          "id": "prwalker.reviews",
+          "name": "Reviews",
+          "icon": "$(history)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "prwalker.tour",
+        "contents": "No review open.\n[Review a PR…](command:prwalker.reviewPR) — saved reviews are listed under Reviews."
+      },
+      {
+        "view": "prwalker.reviews",
+        "contents": "No saved reviews yet. Each review is saved in the .pr folder of the repository."
+      }
+    ],
+    "commands": [
+      {
+        "command": "prwalker.reviewPR",
+        "title": "Review a PR…",
+        "category": "PRWalker",
+        "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "prwalker.next",
+        "title": "Next Step",
+        "category": "PRWalker",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "prwalker.prev",
+        "title": "Previous Step",
+        "category": "PRWalker",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "prwalker.openStep",
+        "title": "Open Step",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.accept",
+        "title": "Accept",
+        "category": "PRWalker",
+        "icon": "$(check)"
+      },
+      {
+        "command": "prwalker.reject",
+        "title": "Reject…",
+        "category": "PRWalker",
+        "icon": "$(close)"
+      },
+      {
+        "command": "prwalker.skip",
+        "title": "Skip",
+        "category": "PRWalker",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "prwalker.addNote",
+        "title": "Add Comment",
+        "category": "PRWalker",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "prwalker.check",
+        "title": "Check with Copilot",
+        "category": "PRWalker",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "prwalker.submitReview",
+        "title": "Submit Review…",
+        "category": "PRWalker",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "prwalker.openChangedFile",
+        "title": "Open Changed File",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.ask",
+        "title": "Ask Copilot…",
+        "category": "PRWalker",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "prwalker.answer",
+        "title": "Answer Question…",
+        "category": "PRWalker",
+        "icon": "$(reply)"
+      },
+      {
+        "command": "prwalker.modify",
+        "title": "Modify…",
+        "category": "PRWalker",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "prwalker.saveEdit",
+        "title": "Save",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.cancelEdit",
+        "title": "Cancel",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.sendToCopilot",
+        "title": "Send to Copilot",
+        "category": "PRWalker",
+        "icon": "$(copilot)"
+      },
+      {
+        "command": "prwalker.openWorkingFile",
+        "title": "Open Working-Tree File",
+        "category": "PRWalker",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "prwalker.openLocation",
+        "title": "Open Location",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.setGitLabToken",
+        "title": "Set GitLab Token…",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.finish",
+        "category": "PRWalker",
+        "title": "Finish Review",
+        "icon": "$(pass)"
+      },
+      {
+        "command": "prwalker.closeReview",
+        "category": "PRWalker",
+        "title": "Close Review",
+        "icon": "$(close)"
+      },
+      {
+        "command": "prwalker.openReview",
+        "category": "PRWalker",
+        "title": "Open a Saved Review…",
+        "icon": "$(history)"
+      },
+      {
+        "command": "prwalker.replayReview",
+        "category": "PRWalker",
+        "title": "Replay from Start",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "prwalker.searchReviews",
+        "category": "PRWalker",
+        "title": "Search Reviews…",
+        "icon": "$(search)"
+      },
+      {
+        "command": "prwalker.deleteReview",
+        "category": "PRWalker",
+        "title": "Delete Review",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "prwalker.openReport",
+        "category": "PRWalker",
+        "title": "Open Report",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "prwalker.revealReview",
+        "category": "PRWalker",
+        "title": "Reveal in File Explorer"
+      },
+      {
+        "command": "prwalker.refreshReviews",
+        "category": "PRWalker",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "prwalker.saveNote",
+        "category": "PRWalker",
+        "title": "Save Comment"
+      },
+      {
+        "command": "prwalker.cancelDraft",
+        "category": "PRWalker",
+        "title": "Cancel"
+      },
+      {
+        "command": "prwalker.askReply",
+        "category": "PRWalker",
+        "title": "Ask Copilot"
+      },
+      {
+        "command": "prwalker.answerReply",
+        "category": "PRWalker",
+        "title": "Send Answer"
+      },
+      {
+        "command": "prwalker.editNote",
+        "category": "PRWalker",
+        "title": "Edit",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "prwalker.deleteNote",
+        "category": "PRWalker",
+        "title": "Delete",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "prwalker.saveNoteEdit",
+        "category": "PRWalker",
+        "title": "Save"
+      },
+      {
+        "command": "prwalker.cancelNoteEdit",
+        "category": "PRWalker",
+        "title": "Cancel"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "prwalker.prev",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.next",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "navigation@2"
+        },
+        {
+          "command": "prwalker.sendToCopilot",
+          "when": "view == prwalker.tour && prwalker.active && prwalker.hasPendingEvents && !prwalker.waiting",
+          "group": "navigation@3"
+        },
+        {
+          "command": "prwalker.finish",
+          "when": "view == prwalker.tour && prwalker.hasTour",
+          "group": "navigation@4"
+        },
+        {
+          "command": "prwalker.check",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "z@1"
+        },
+        {
+          "command": "prwalker.submitReview",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "z@2"
+        },
+        {
+          "command": "prwalker.openReport",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "z@3"
+        },
+        {
+          "command": "prwalker.revealReview",
+          "when": "view == prwalker.tour && prwalker.active",
+          "group": "z@4"
+        },
+        {
+          "command": "prwalker.closeReview",
+          "when": "view == prwalker.tour && prwalker.hasTour",
+          "group": "z@5"
+        },
+        {
+          "command": "prwalker.reviewPR",
+          "when": "view == prwalker.tour",
+          "group": "z@6"
+        },
+        {
+          "command": "prwalker.submitReview",
+          "when": "view == prwalker.changes && prwalker.active",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.check",
+          "when": "view == prwalker.changes && prwalker.active",
+          "group": "navigation@2"
+        },
+        {
+          "command": "prwalker.searchReviews",
+          "when": "view == prwalker.reviews",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.refreshReviews",
+          "when": "view == prwalker.reviews",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "prwalker.openReport",
+          "when": "view == prwalker.reviews && viewItem == review",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.deleteReview",
+          "when": "view == prwalker.reviews && viewItem =~ /^review(-legacy)?$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.openReview",
+          "when": "view == prwalker.reviews && viewItem =~ /^review(-legacy)?$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.openReport",
+          "when": "view == prwalker.reviews && viewItem == review",
+          "group": "navigation@2"
+        },
+        {
+          "command": "prwalker.replayReview",
+          "when": "view == prwalker.reviews && viewItem =~ /^review(-legacy)?$/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "prwalker.revealReview",
+          "when": "view == prwalker.reviews && viewItem == review",
+          "group": "reveal@1"
+        },
+        {
+          "command": "prwalker.deleteReview",
+          "when": "view == prwalker.reviews && viewItem =~ /^review(-legacy)?$/",
+          "group": "danger@1"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "prwalker.accept",
+          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.reject",
+          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.modify",
+          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "group": "inline@3"
+        },
+        {
+          "command": "prwalker.skip",
+          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "group": "inline@4"
+        },
+        {
+          "command": "prwalker.ask",
+          "when": "commentController == prwalker && commentThread =~ /context/",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.answer",
+          "when": "commentController == prwalker && commentThread =~ /question/",
+          "group": "inline@1"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "prwalker.saveNote",
+          "when": "commentController == prwalker-notes && commentThread != note",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.cancelDraft",
+          "when": "commentController == prwalker-notes && commentThread != note",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.askReply",
+          "when": "commentController == prwalker && commentThread != question",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.askReply",
+          "when": "commentController == prwalker-notes && commentThread == note",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.answerReply",
+          "when": "commentController == prwalker && commentThread == question",
+          "group": "inline@1"
+        }
+      ],
+      "comments/comment/title": [
+        {
+          "command": "prwalker.editNote",
+          "when": "commentController == prwalker-notes && comment == note",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.deleteNote",
+          "when": "commentController == prwalker-notes && comment == note",
+          "group": "inline@2"
+        }
+      ],
+      "comments/comment/context": [
+        {
+          "command": "prwalker.saveEdit",
+          "when": "commentController == prwalker && comment == editing",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.cancelEdit",
+          "when": "commentController == prwalker && comment == editing",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.saveNoteEdit",
+          "when": "commentController == prwalker-notes && comment == noteEditing",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.cancelNoteEdit",
+          "when": "commentController == prwalker-notes && comment == noteEditing",
+          "group": "inline@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "prwalker.prev",
+          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.next",
+          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "group": "navigation@2"
+        },
+        {
+          "command": "prwalker.addNote",
+          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "group": "navigation@3"
+        },
+        {
+          "command": "prwalker.finish",
+          "when": "prwalker.hasTour && resourceScheme == prwalker-git",
+          "group": "navigation@4"
+        },
+        {
+          "command": "prwalker.openWorkingFile",
+          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "group": "navigation@5"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "prwalker.addNote",
+          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "group": "prwalker@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "prwalker.openStep",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.openLocation",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.openChangedFile",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.saveEdit",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.cancelEdit",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.saveNote",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.cancelDraft",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.askReply",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.answerReply",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.editNote",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.deleteNote",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.saveNoteEdit",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.cancelNoteEdit",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.replayReview",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.deleteReview",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.refreshReviews",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.next",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.prev",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.accept",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.reject",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.skip",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.modify",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.addNote",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.check",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.submitReview",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.ask",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.answer",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.sendToCopilot",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.finish",
+          "when": "prwalker.hasTour"
+        },
+        {
+          "command": "prwalker.closeReview",
+          "when": "prwalker.hasTour"
+        },
+        {
+          "command": "prwalker.openReport",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.revealReview",
+          "when": "prwalker.active"
+        },
+        {
+          "command": "prwalker.openWorkingFile",
+          "when": "prwalker.active"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "prwalker.next",
+        "key": "alt+]",
+        "when": "prwalker.active"
+      },
+      {
+        "command": "prwalker.prev",
+        "key": "alt+[",
+        "when": "prwalker.active"
+      },
+      {
+        "command": "prwalker.accept",
+        "key": "alt+a",
+        "when": "prwalker.active && !inputFocus"
+      },
+      {
+        "command": "prwalker.reject",
+        "key": "alt+r",
+        "when": "prwalker.active && !inputFocus"
+      },
+      {
+        "command": "prwalker.skip",
+        "key": "alt+s",
+        "when": "prwalker.active && !inputFocus"
+      },
+      {
+        "command": "prwalker.modify",
+        "key": "alt+m",
+        "when": "prwalker.active && !inputFocus"
+      },
+      {
+        "command": "prwalker.addNote",
+        "key": "alt+n",
+        "when": "prwalker.active && !inputFocus"
+      },
+      {
+        "command": "prwalker.ask",
+        "key": "alt+q",
+        "when": "prwalker.active && !inputFocus"
+      }
+    ],
+    "configuration": {
+      "title": "PRWalker",
+      "properties": {
+        "prwalker.host": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "github",
+            "gitlab",
+            "git"
+          ],
+          "default": "auto",
+          "description": "How to interpret PR numbers. 'auto' detects from the URL or remote."
+        },
+        "prwalker.defaultRemote": {
+          "type": "string",
+          "default": "origin",
+          "description": "Remote used to fetch PRs/MRs when not given."
+        },
+        "prwalker.fetchMetadata": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fetch PR/MR title and description from GitHub/GitLab REST (optional)."
+        },
+        "prwalker.gitlabApiUrl": {
+          "type": "string",
+          "default": "",
+          "description": "GitLab API base URL, e.g. https://gitlab.example.com/api/v4. Empty: derived from the remote."
+        },
+        "prwalker.awaitTimeoutSeconds": {
+          "type": "number",
+          "default": 300,
+          "minimum": 10,
+          "maximum": 1800,
+          "description": "Default wait of prwalker_awaitHuman."
+        },
+        "prwalker.maxIdleMinutes": {
+          "type": "number",
+          "default": 15,
+          "minimum": 0,
+          "description": "After this many minutes without any PRWalker action, Copilot is told to stop waiting (Send to Copilot resumes). 0 = keep waiting forever."
+        },
+        "prwalker.submitEvent": {
+          "type": "string",
+          "enum": [
+            "COMMENT",
+            "REQUEST_CHANGES",
+            "APPROVE"
+          ],
+          "default": "COMMENT",
+          "description": "Default review event when submitting a review to GitHub. You can change it in a picker before submitting."
+        },
+        "prwalker.diffContextLines": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 20
+        },
+        "prwalker.limits.maxSteps": {
+          "type": "number",
+          "default": 20
+        },
+        "prwalker.limits.maxIssues": {
+          "type": "number",
+          "default": 10
+        },
+        "prwalker.limits.maxQuestions": {
+          "type": "number",
+          "default": 3
+        },
+        "prwalker.limits.maxBodyWords": {
+          "type": "number",
+          "default": 100
+        },
+        "prwalker.limits.maxContextWords": {
+          "type": "number",
+          "default": 60
+        },
+        "prwalker.reviewFolder": {
+          "type": "string",
+          "default": ".pr",
+          "description": "Folder under the repository root where reviews are saved (a review.json and a review.md per review). Absolute paths and \"..\" are ignored."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "prwalker.issueAccent",
+        "description": "Accent of issue steps in the diff.",
+        "defaults": {
+          "dark": "#f0a030",
+          "light": "#b86e00",
+          "highContrast": "#ffa500"
+        }
+      },
+      {
+        "id": "prwalker.contextAccent",
+        "description": "Accent of context steps in the diff.",
+        "defaults": {
+          "dark": "#4aa3ff",
+          "light": "#0066bf",
+          "highContrast": "#33ffff"
+        }
+      },
+      {
+        "id": "prwalker.questionAccent",
+        "description": "Accent of question steps in the diff.",
+        "defaults": {
+          "dark": "#c586c0",
+          "light": "#8a3ffc",
+          "highContrast": "#ff00ff"
+        }
+      },
+      {
+        "id": "prwalker.noteAccent",
+        "description": "Accent of the reviewer's own comments in the diff.",
+        "defaults": {
+          "dark": "#e2c541",
+          "light": "#9a7700",
+          "highContrast": "#ffff00"
+        }
+      },
+      {
+        "id": "prwalker.issueTint",
+        "description": "Background of the current issue step.",
+        "defaults": {
+          "dark": "#f0a03024",
+          "light": "#b86e001a",
+          "highContrast": "#00000000"
+        }
+      },
+      {
+        "id": "prwalker.contextTint",
+        "description": "Background of the current context step.",
+        "defaults": {
+          "dark": "#4aa3ff22",
+          "light": "#0066bf18",
+          "highContrast": "#00000000"
+        }
+      },
+      {
+        "id": "prwalker.questionTint",
+        "description": "Background of the current question step.",
+        "defaults": {
+          "dark": "#c586c022",
+          "light": "#8a3ffc18",
+          "highContrast": "#00000000"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node scripts/vitest.mjs run",
+    "test:integration": "node esbuild.mjs && node esbuild.mjs --tests && node scripts/run-integration.mjs",
+    "check": "npm run typecheck && npm run build && npm run test",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "2.5.2",
+    "@vscode/vsce": "3.9.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.1"
+  }
+}
