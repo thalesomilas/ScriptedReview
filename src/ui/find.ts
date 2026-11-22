@@ -6,6 +6,9 @@ import { searchPrs } from '../host/githubQueries';
 import type { GitHubConnection } from './connection';
 import type { InboxView, SavedReview } from './inbox';
 import type { PrActions } from './openPr';
+import { defaultBranch, revParse } from '../core/git';
+
+const SAFE_REF = /^[A-Za-z0-9._/@+-]+$/;
 
 type FindItem = vscode.QuickPickItem & (
   | { what: 'open'; target: string; owner?: string; repo?: string; number?: number }
@@ -59,6 +62,33 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
     return typeof d?.title === 'string' ? d.title : undefined;
   }
 
+  /**
+   * Local branches to review without GitHub (newest first, the current one on top), each against the default base
+   * (the remote HEAD, else main or master). Best effort: no rows when git cannot tell the base.
+   */
+  async function localBranches(): Promise<FindItem[]> {
+    try {
+      const git = await deps.getGit();
+      const remote = vscode.workspace.getConfiguration('prwalker').get<string>('defaultRemote', 'origin') || 'origin';
+      let base = await defaultBranch(git, remote);
+      if (!base) for (const c of ['main', 'master']) if (await revParse(git, c)) { base = c; break; }
+      if (!base) return [];
+      const current = (await git.run(['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => '')).trim();
+      const out = await git.run(['for-each-ref', '--sort=-committerdate', '--count=30', '--format=%(refname:short)', 'refs/heads']);
+      const names = out.split('\n').map((s) => s.trim())
+        .filter((b) => b && b !== base && !b.startsWith('-') && SAFE_REF.test(b));
+      names.sort((a, b) => Number(b === current) - Number(a === current));
+      return names.map((b) => ({
+        what: 'open' as const, target: `${base}..${b}`,
+        label: `$(git-branch) Review branch ${b}`,
+        description: `${b === current ? 'current branch · ' : ''}against ${base} · no GitHub needed`,
+      }));
+    } catch (e) {
+      deps.log.debug(`local branches not listed: ${String(e)}`);
+      return [];
+    }
+  }
+
   async function searchGitHub(text: string): Promise<boolean> {
     const client = await connection.client();
     if (!client) return false;
@@ -75,9 +105,10 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
   async function find(): Promise<boolean> {
     await inbox.reloadSaved().catch(() => undefined);
     const saved = inbox.reviews().map(savedItem);
+    const branches = await localBranches();
     const qp = vscode.window.createQuickPick<FindItem>();
     qp.title = 'Find';
-    qp.placeholder = 'PR number or URL, or text from a saved review';
+    qp.placeholder = 'A local branch, base..head, a PR number or URL, or text from a saved review';
     qp.matchOnDescription = true;
     qp.matchOnDetail = true;
     let seq = 0;
@@ -101,7 +132,7 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
           }, 250);
         }
       }
-      items.push(...saved);
+      items.push(...branches, ...saved);
       const text = value.trim();
       let connected = false;
       try { connected = connection.state.connected; } catch { connected = false; }

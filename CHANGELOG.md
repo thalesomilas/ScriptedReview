@@ -2,6 +2,12 @@
 
 All notable changes to PRWalker are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## Unreleased
+
+### Changed
+
+- Reviewing local branches without a GitHub connection is easy to find again. Find… lists local branches as **Review branch …** rows, against the default base. Its prompt mentions branches and `base..head`. The welcome text of Reviews says that GitHub is optional.
+
 ## 1.3.0 — 2026-11-22
 
 Review manager: the PRs waiting for your review, any PR by number, GitHub threads in the editor, and an archive. Requirements FR-100 to FR-114 and QR-15 to QR-19; design DD-34 to DD-43.

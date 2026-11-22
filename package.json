@@ -466,7 +466,7 @@
     "viewsWelcome": [
       {
         "view": "prwalker.reviews",
-        "contents": "Connect to GitHub to see review requests.\n[Connect to GitHub…](command:prwalker.connectGitHub)\n[Find a Pull Request…](command:prwalker.find)\nReviews you make are saved in .pr.",
+        "contents": "Review a local branch or a pull request. GitHub is optional: no connection is needed to walk and comment on your branches.\n[Review a Branch or PR…](command:prwalker.find)\nConnect to GitHub to see review requests and to submit reviews.\n[Connect to GitHub…](command:prwalker.connectGitHub)\nReviews you make are saved in .pr.",
         "when": "!prwalker.github.connected"
       }
     ],

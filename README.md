@@ -135,6 +135,7 @@ PRWALKER
 - **My reviews:** open PRs you reviewed, with your state and any new commits since your review.
 - **Archive:** merged or closed PRs that you reviewed. It is hidden while empty. **Clean Archive…** deletes those reviews after one confirmation. Reviews you changed in the last 24 hours are kept.
 - **Find…** takes a PR number, a URL or text. It finds PRs of the repositories open in the workspace, including PRs not assigned to you. Saved reviews are found there too.
+- **Without GitHub:** Find… lists your local branches (newest first, the current one on top) as **Review branch …** rows, each against the default base (the remote HEAD, else `main` or `master`). You can also type `base..head`. A branch review needs only git: you can walk it with Copilot, comment on it, and save it. Connect to GitHub only to see review requests and to submit.
 - The badge `②` on a PR is the number of its threads with a new reply (`9+` above nine). The activity bar badge counts the review requests and the PRs with new replies. Nothing pops up.
 
 Open a PR by clicking it. In the **Review** view, **Submit to GitHub…** posts your review. Its **Conversation** group lists the GitHub threads of the PR. Unresolved threads come first, and new replies are marked.
