@@ -1,10 +1,10 @@
 // v1.2 (DD-27): reviews in the repository's .pr folder. Node fs and path only: no vscode import.
-// Layout: <reviewsRoot>/<key>/review.json (ReviewRecord v3, portable) and review.md (report).
+// Layout: <reviewsRoot>/<key>/review.json (ReviewRecord v4, portable) and review.md (report).
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { isReviewRecord, judgedCount, portableRecord, restoreRecord } from '../core/record';
-import type { PrInfo, ReviewRecord, ReviewStatus } from '../core/types';
+import { isReviewRecord, judgedCount, portableRecord, restoreRecord, submissionsOf } from '../core/record';
+import type { LocalReviewInfo, PrInfo, PrLink, ReviewRecord, ReviewStatus, Submission } from '../core/types';
 import { listRecords, loadRecord as loadLegacyRecord, writeFileAtomic } from './recordStore';
 
 export const RECORD_FILE = 'review.json';
@@ -16,7 +16,7 @@ export interface ReviewSummary {
   dir: string;              // absolute folder (legacy: the extension storage folder)
   file: string;             // absolute path of review.json (legacy: <recordId>.json)
   report?: string;          // absolute path of review.md when it exists (never for legacy)
-  title: string;            // tour title
+  title: string;            // walk title; the PR title or prLabel when the review has no walk
   prId: string;
   prLabel: string;          // "PR #42", "MR !42", or the head branch, e.g. "feature/improvements"
   headSha: string;
@@ -27,6 +27,9 @@ export interface ReviewSummary {
   judged: number;
   total: number;
   submitted: boolean;
+  submissions: Submission[];  // v1.3, oldest first (a v3 `submitted` is one entry)
+  link?: PrLink;            // v1.3: the GitHub PR, when known
+  branch?: string;          // v1.3: head branch of a git-range review
   parentId?: string;
   legacy: boolean;          // true for v1.1 records in the extension storage
   stepTitles: string[];     // titles of the non-overview, non-withdrawn steps (for the Reviews search)
@@ -193,25 +196,51 @@ async function exists(file: string): Promise<boolean> {
 
 function summarise(rec: ReviewRecord, where: { key: string; dir: string; file: string; report?: string; legacy: boolean }): ReviewSummary {
   const { judged, total } = judgedCount(rec.tour);
+  const label = prLabel(rec.pr);
+  const walkTitle = typeof rec.tour?.title === 'string' ? rec.tour.title : '';
+  const submissions = submissionsOf(rec);
   const s: ReviewSummary = {
     recordId: rec.recordId,
     ...where,
-    title: typeof rec.tour.title === 'string' ? rec.tour.title : '',
-    prId: typeof rec.tour.prId === 'string' ? rec.tour.prId : rec.pr.id,
-    prLabel: prLabel(rec.pr),
+    title: walkTitle || (typeof rec.pr.title === 'string' && rec.pr.title ? rec.pr.title : label),
+    prId: typeof rec.tour?.prId === 'string' ? rec.tour.prId : rec.pr.id,
+    prLabel: label,
     headSha: rec.pr.headSha,
     status: rec.status === 'completed' ? 'completed' : 'open', // v2 has no status
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
     judged,
     total,
-    submitted: !!rec.submitted,
-    stepTitles: rec.tour.steps.filter((x) => x.kind !== 'overview' && x.verdict !== 'withdrawn').map((x) => x.title),
+    submitted: submissions.length > 0,
+    submissions,
+    stepTitles: (rec.tour?.steps ?? []).filter((x) => x.kind !== 'overview' && x.verdict !== 'withdrawn').map((x) => x.title),
   };
   if (!where.report) delete s.report;
   if (rec.completedAt) s.completedAt = rec.completedAt;
   if (rec.openAtFinish) s.openAtFinish = rec.openAtFinish;
   if (rec.parentId !== undefined) s.parentId = rec.parentId;
+  if (rec.pr.link) s.link = rec.pr.link;
+  else if (rec.pr.spec.number === undefined && rec.pr.spec.headRef) s.branch = stripRef(rec.pr.spec.headRef);
   return s;
+}
+
+/** The inbox's view of a local review (DD-37). */
+export function toLocalReviewInfo(s: ReviewSummary): LocalReviewInfo {
+  const info: LocalReviewInfo = {
+    recordId: s.recordId,
+    key: s.key,
+    file: s.file,
+    title: s.title,
+    headSha: s.headSha,
+    status: s.status,
+    updatedAt: s.updatedAt,
+    judged: s.judged,
+    total: s.total,
+    submissions: s.submissions,
+    legacy: s.legacy,
+  };
+  if (s.link) info.link = s.link;
+  if (s.branch) info.branch = s.branch;
+  return info;
 }
 
 const summaryCache = new Map<string, { mtimeMs: number; size: number; summary: ReviewSummary }>();
@@ -257,7 +286,7 @@ export async function listReviews(reviewsRoot: string, legacyDir?: string, onSki
 }
 
 /**
- * Reads a review.json (or a legacy <id>.json) and returns a complete in-memory v3 record: repoRoot set to the
+ * Reads a review.json (or a legacy <id>.json) and returns a complete in-memory v4 record: repoRoot set to the
  * given repo root, overview body rebuilt from the setting, v2 upgraded (status 'open'). Undefined if invalid.
  */
 export async function loadReview(file: string, repoRoot: string): Promise<ReviewRecord | undefined> {

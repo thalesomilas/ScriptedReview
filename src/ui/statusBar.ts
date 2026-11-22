@@ -12,7 +12,7 @@ export class TourStatusBar implements vscode.Disposable {
     this.prev.text = '$(arrow-left)';
     this.prev.command = 'prwalker.prev';
     this.prev.tooltip = 'Previous step (Alt+[)';
-    this.pos.command = 'prwalker.tour.focus';
+    this.pos.command = 'prwalker.review.focus';
     this.next.text = 'Next $(arrow-right)';
     this.next.command = 'prwalker.next';
     this.next.tooltip = 'Next step (Alt+])';

@@ -1,0 +1,18 @@
+{
+  "viewer": { "login": "me" },
+  "repository": { "pullRequest": {
+    "headRefOid": "42cccccccccccccccccccccccccccccccccccccc",
+    "reviewThreads": { "totalCount": 3, "nodes": [
+      { "id": "T1", "isResolved": false, "isOutdated": false, "path": "src/session.ts", "line": 88, "startLine": null, "originalLine": 88, "originalStartLine": null, "diffSide": "RIGHT",
+        "comments": { "nodes": [
+          { "id": "C1", "databaseId": 1001, "author": { "login": "me" }, "body": "Why is the token reused?", "createdAt": "2026-11-19T09:00:00Z", "url": "https://github.com/acme/widgets/pull/42#discussion_r1001", "viewerDidAuthor": true, "originalCommit": { "oid": "42cccccccccccccccccccccccccccccccccccccc" }, "diffHunk": "@@ -80,3 +80,4 @@" },
+          { "id": "C2", "databaseId": 1002, "author": { "login": "alice" }, "body": "Fixed in 3c4d", "createdAt": "2026-11-22T07:00:00Z", "url": "https://github.com/acme/widgets/pull/42#discussion_r1002", "viewerDidAuthor": false, "originalCommit": { "oid": "42cccccccccccccccccccccccccccccccccccccc" } }
+        ] } },
+      { "id": "T2", "isResolved": false, "isOutdated": true, "path": "src/sync.ts", "line": null, "startLine": null, "originalLine": 40, "originalStartLine": 38, "diffSide": "LEFT",
+        "comments": { "nodes": [
+          { "id": "C3", "databaseId": 1003, "author": null, "body": "Three retries?", "createdAt": "2026-11-19T10:00:00Z", "url": "https://github.com/acme/widgets/pull/42#discussion_r1003", "viewerDidAuthor": false, "originalCommit": { "oid": "oldoldoldoldoldoldoldoldoldoldoldoldoldold" }, "diffHunk": "@@ -38,4 +38,4 @@ retry" }
+        ] } },
+      { "id": "T3", "isResolved": true, "isOutdated": false, "path": "a.ts", "line": 3, "diffSide": "RIGHT", "comments": { "nodes": [] } }
+    ] }
+  } }
+}

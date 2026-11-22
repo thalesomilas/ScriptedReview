@@ -28,7 +28,11 @@ export function parseGitUri(uri: vscode.Uri): ParsedGitUri | undefined {
   return { repoRoot: Buffer.from(root, 'base64url').toString('utf8'), sha, path, empty: false };
 }
 
-export function docUri(name: 'overview.md' | 'export.md'): vscode.Uri {
+export function docUri(name: 'overview.md' | 'export.md' | 'pr.md'): vscode.Uri {
   return vscode.Uri.from({ scheme: DOC_SCHEME, path: '/' + name });
 }
 
+/** The read-only page of an outdated GitHub thread (diff excerpt and comments). */
+export function threadDocUri(threadId: string): vscode.Uri {
+  return vscode.Uri.from({ scheme: DOC_SCHEME, path: '/thread.md', query: new URLSearchParams({ id: threadId }).toString() });
+}

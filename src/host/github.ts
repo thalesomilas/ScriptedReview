@@ -10,6 +10,8 @@ export interface SubmitInput {
   payload: ReviewPayload;
   commitId?: string;
   apiBase?: string;
+  /** Web origin for the fallback link, e.g. "https://ghe.example.com" (default https://github.com). */
+  webBase?: string;
   fetch?: typeof fetch;
 }
 
@@ -80,7 +82,7 @@ export async function submitReview(input: SubmitInput): Promise<{ id: number; ur
     }
     const url = typeof data.html_url === 'string' && data.html_url.length > 0
       ? data.html_url
-      : `https://github.com/${input.owner}/${input.repo}/pull/${input.number}`;
+      : `${(input.webBase ?? 'https://github.com').replace(/\/+$/, '')}/${input.owner}/${input.repo}/pull/${input.number}`;
     return { id: typeof data.id === 'number' ? data.id : 0, url };
   }
 

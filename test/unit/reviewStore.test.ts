@@ -77,7 +77,7 @@ describe('reviewStore on disk', () => {
     const saved = JSON.parse(text) as ReviewRecord;
     expect(saved.pr.repoRoot).toBe('.');
     expect(saved.pr.files[0].hunks).toBeUndefined();
-    expect(saved.tour.steps[0].body).toBe('');
+    expect(saved.tour!.steps[0].body).toBe('');
     expect(await fs.readFile(path.join(dir, REPORT_FILE), 'utf8')).toBe('# report\n');
     expect(rec.pr.repoRoot).toContain('secret'); // the input is untouched
   });
@@ -167,12 +167,12 @@ describe('reviewStore on disk', () => {
     const dir = await saveReview(root, full, '');
     const rec = await loadReview(path.join(dir, RECORD_FILE), '/work/repo');
     expect(rec?.pr.repoRoot).toBe('/work/repo');
-    expect(rec?.tour.steps[0].body).toBe(full.tour.steps[0].body);
-    expect(rec?.tour.steps[0].body).toContain('A request parser');
+    expect(rec?.tour?.steps[0].body).toBe(full.tour!.steps[0].body);
+    expect(rec?.tour?.steps[0].body).toContain('A request parser');
     expect(rec?.status).toBe('open');
   });
 
-  it('loads a v2 legacy file as an open v3 record', async () => {
+  it('loads a v2 legacy file as an open v4 record', async () => {
     const raw = session(spec({ headRef: 'topic' })).toRecord() as unknown as Record<string, unknown>;
     raw.v = 2;
     delete raw.status;
@@ -180,7 +180,7 @@ describe('reviewStore on disk', () => {
     await saveRecord(legacy, raw as unknown as ReviewRecord);
     const file = path.join(legacy, `${raw.recordId as string}.json`);
     const rec = await loadReview(file, '/work/repo');
-    expect(rec).toMatchObject({ v: 3, status: 'open' });
+    expect(rec).toMatchObject({ v: 4, status: 'open' });
     expect(rec?.pr.repoRoot).toBe('/work/repo');
   });
 

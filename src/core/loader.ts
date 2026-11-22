@@ -1,7 +1,8 @@
 import { defaultBranch, fetchRef, gitLog, listRemotes, mergeBase, normalizePath, revParse } from './git';
 import { parseNameStatusZ, parseNumstatZ, parseUnifiedDiff } from './diffParse';
 import { parseRemoteUrl, parsePrInput, refspecFor } from './prSource';
-import type { ChangedFile, FileDiff, Host, IGit, LoadPrInput, PrInfo, PrSpec } from './types';
+import { parseRemoteSlug } from './submit';
+import type { ChangedFile, FileDiff, Host, IGit, LoadPrInput, PrInfo, PrLink, PrSpec } from './types';
 
 type Remote = { hostname: string; projectPath: string };
 export interface HostMetaResult { title?: string; body?: string; author?: string; webUrl?: string }
@@ -10,6 +11,8 @@ export interface LoadOpts {
   hostSetting: 'auto' | Host;
   defaultRemote: string;
   fetchMeta?: (spec: PrSpec, remote?: Remote) => Promise<HostMetaResult | undefined>;
+  /** v1.3 (DD-40): the configured GitHub server. A PR whose remote host equals webHost gets `pr.link`. */
+  githubServer?: { server: string; webHost: string };
 }
 
 const MAX_COMMITS = 50;
@@ -18,7 +21,7 @@ const DIFF_ARGS = ['--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-pref
 
 export async function loadPr(git: IGit, input: LoadPrInput, opts: LoadOpts): Promise<PrInfo> {
   const remotes = await listRemotes(git);
-  const spec = parsePrInput(input, { hostSetting: opts.hostSetting, remotes, defaultRemote: opts.defaultRemote });
+  const spec = parsePrInput(input, { hostSetting: opts.hostSetting, remotes, defaultRemote: opts.defaultRemote, githubHost: opts.githubServer?.webHost });
   const remote = spec.remote ?? opts.defaultRemote;
 
   const refspec = refspecFor(spec);
@@ -38,7 +41,8 @@ export async function loadPr(git: IGit, input: LoadPrInput, opts: LoadOpts): Pro
   const meta = await safeMeta(opts, spec, remoteUrl ? parseRemoteUrl(remoteUrl) : undefined);
   const fallback = commitFallback(commits);
 
-  return {
+  const link = prLinkFor(spec, remoteUrl, opts.githubServer);
+  const info: PrInfo = {
     id: spec.number !== undefined ? `${spec.host}#${spec.number}` : `git:${spec.baseRef}..${spec.headRef}`,
     spec,
     repoRoot: git.repoRoot,
@@ -52,6 +56,21 @@ export async function loadPr(git: IGit, input: LoadPrInput, opts: LoadOpts): Pro
     files,
     loadedAt: new Date().toISOString(),
   };
+  if (link) info.link = link;
+  return info;
+}
+
+/** The GitHub PR a spec points at, when its remote lives on the configured GitHub host (github.com by default). */
+export function prLinkFor(spec: PrSpec, remoteUrl: string | undefined, server?: { server: string; webHost: string }): PrLink | undefined {
+  if (spec.host !== 'github' || spec.number === undefined || !remoteUrl) return undefined;
+  const webHost = (server?.webHost ?? 'github.com').toLowerCase();
+  const origin = (server?.server ?? 'https://github.com').replace(/\/+$/, '');
+  const slug = parseRemoteSlug(remoteUrl, webHost);
+  const host = parseRemoteUrl(remoteUrl)?.hostname.toLowerCase();
+  if (!slug || slug.host !== 'github' || !host) return undefined;
+  const onServer = host === webHost || (webHost === 'github.com' && host === 'www.github.com');
+  if (!onServer) return undefined;
+  return { server: origin, owner: slug.owner, repo: slug.repo, number: spec.number };
 }
 
 async function fetchPrRef(git: IGit, remote: string, refspec: string, spec: PrSpec): Promise<void> {

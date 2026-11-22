@@ -1,6 +1,6 @@
 # PRWalker — Requirements
 
-Status: v1.2 draft (reviewer ergonomics, reviews in the repository) · 2026-11-21. Previous baselines: v1.1 (scenario, record, submission), v1.0.
+Status: v1.3 draft (review manager: inbox, GitHub conversation, archive) · 2026-11-22. Previous baselines: v1.2 (reviewer ergonomics, reviews in the repository), v1.1 (scenario, record, submission), v1.0.
 
 ## 1. Problem
 
@@ -16,7 +16,7 @@ Evidence that motivates the design (full report in `dd.md` §0):
 
 ## 2. Vision
 
-> The LLM **directs a review like a short film**. It sets the scene (domain, existing design, design change), then walks the human through the changed code scene by scene. It opens the diff at the right spot, pins its comments to the exact lines, and asks what it cannot know. The human answers each comment with accept, modify, reject or skip, and can add comments of their own. Everything is recorded, so the same review can be replayed, changed and checked again. When the human is done, the review can be submitted to the PR.
+> The LLM **directs a review like a short film**. It sets the scene (domain, existing design, design change), then walks the human through the changed code scene by scene. It opens the diff at the right spot, pins its comments to the exact lines, and asks what it cannot know. The human answers each comment with accept, modify, reject or skip, and can add comments of their own. Everything is recorded, so the same review can be replayed, changed and checked again. When the human is done, the review can be submitted to the PR. In v1.3 it becomes a review manager: the reviewer sees the PRs waiting for them in the side bar, opens any PR, reviews it with or without the walk, and follows and answers the GitHub replies from the editor.
 
 PRWalker is a **lightweight VS Code extension** that exposes Language Model Tools. Copilot agent mode (with any model, e.g. Claude) calls these tools to load a PR, read its diff efficiently, author the scenario, and exchange events with the human. The human-side features (verdicts, notes, replay, submission) work without the LLM, except where the LLM is asked to answer.
 
@@ -147,11 +147,35 @@ These requirements come from the first hands-on review of the sample project (§
 | FR-96 | M | **Clean close (DD-32).** Leaving the walkthrough (Finish Review, Close Review, or opening another review) always saves the review and then removes the tour, the threads, the marks and the window state. The Tour view then shows its welcome. A review is never left half-ended. "Close Review" keeps the review in progress and asks nothing. |
 | FR-97 | M | **Search reviews.** "Search Reviews…" (Reviews view title and command palette) lists every saved review and filters by title, PR or branch, commit, status and step titles. Picking one opens it. |
 
+### 4.9 Review manager (v1.3)
+
+These requirements come from the reviewer's request for a review manager (§9, v1.3). They use the GitHub connection of DD-40 and the inbox of DD-37. Without a GitHub connection, everything in §4.1 to §4.8 works as before, and the inbox shows local reviews only.
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-100 | M | **Inbox.** The Reviews view lists the PRs waiting for my review (review requested from me or from a team of mine) in the workspace repositories, in three groups: Needs my review, My reviews and Archive. Each PR appears once. The inbox refreshes on activation, when the view is shown, every `prwalker.github.refreshMinutes` while the window has focus, and after my GitHub actions (DD-36, DD-37). |
+| FR-101 | M | **Find and open any PR.** Find… takes a PR number, a URL or text, and lists matching PRs of the workspace repositories, including PRs that are not assigned to me, and my saved reviews. Picking a PR opens it with its SHAs pinned, with or without a walk. A PR of another repository shows Open on GitHub only (DD-35, DD-36). |
+| FR-102 | M | **Review without a walk.** A review is created on my first comment, walk or submit. A review may have no Copilot walk, and Finish then completes it at once. Walk with Copilot stays optional (DD-35). |
+| FR-103 | M | **Submit with an outcome.** Submit to GitHub… asks for the outcome: Approve, Request changes or Comment. The suggested outcome comes first: Request changes when an accepted or modified blocker or major finding is posted, Approve when nothing is posted and no finding is open, otherwise Comment. An optional summary, a preview and one confirmation come before the post. "Reject" is Request changes. Standalone comments are a Comment review. A single immediate comment is not offered (DD-34, DD-38). |
+| FR-104 | M | **Posted items from GitHub.** After a submission PRWalker reads the posted comments back and matches them to the items. A matched item is shown only as its GitHub thread, so each comment appears once. An item that cannot be matched keeps its local thread, labelled "Posted" with a link (DD-38). |
+| FR-105 | M | **State of reviewed PRs.** The My reviews group shows each PR I reviewed, with my state (in progress n/m, approved, changes requested, commented, completed) and the number of new commits since my review. The PR's page lists my earlier reviews, so I can get back to them (DD-36, DD-37). |
+| FR-106 | M | **New-reply flag.** A PR with a new reply shows a count badge and a coloured label in the inbox, and counts in the activity bar badge. No pop-up is shown, and opening the PR alone does not clear the flag. A thread is new when it is unresolved, I took part in it, its newest comment is by someone else, and that comment is newer than the time I last saw the thread (DD-37, DD-36). |
+| FR-107 | M | **Reply and resolve in the editor.** GitHub threads are shown on the diff with **Reply on GitHub…** (Post Reply), **Resolve** and **Unresolve**. Each post is an explicit click; PRWalker never posts on its own (DD-39). |
+| FR-108 | S | **Copilot drafts a reply.** **Draft reply with Copilot** asks the agent for a reply to a GitHub thread. The draft appears in the thread, labelled "Draft by Copilot — not posted", with an optional one-line assessment and the buttons Post, Edit and Discard. The agent never posts (DD-39, QR-19). |
+| FR-109 | M | **Accept, reject and close a reply.** These map to GitHub's own actions and add no state. Accept and close are **Resolve**. Reject is a written reason posted with **Post Reply**, which leaves the thread open (DD-39). |
+| FR-110 | M | **Changes since my review.** When the PR's head differs from the head of my newest review, the PR's page and Walk with Copilot offer "Changes since your review" for the range from that review to the new head, as its own review. After a force push the offer says that the history was rewritten and shows the full PR. The agent gets my unresolved threads to check (DD-42). |
+| FR-111 | S | **Archive and Clean Archive.** A review of a merged or closed PR moves to Archive, with no user action. **Clean Archive…** deletes the archived reviews after one modal. Reviews I changed in the last 24 hours are kept. Their seen state and the `refs/prwalker/*` refs they created are removed too. Nothing is cleaned automatically (DD-41). |
+| FR-112 | S | **GitHub Enterprise Server.** `prwalker.github.server` (default `https://github.com`) sets the server. A PR is opened or listed only when its remote host matches that server (DD-40). |
+| FR-113 | M | **Connection.** **Connect to GitHub…** signs in with the VS Code GitHub account (recommended) or with a personal access token that is checked before it is saved to SecretStorage. **Disconnect** removes the token. User name and password sign-in is not offered, because GitHub's API does not accept passwords (DD-40). |
+| FR-114 | M | **Two views.** The PRWalker side bar has the **Review** view (the open PR: About, Walk, Files, My comments, Conversation and Submit) and the **Reviews** view (the inbox). The Review view is shown only while a PR is open. Each action has one visible home (DD-36). |
+
+*QR-06 is extended in v1.3 (DD-40): PRWalker also calls the GitHub API of the configured server for the inbox, the conversation and the reviewer's own writes. It sends nothing else. FR-06 and FR-63 are unchanged.*
+
 ## 5. Quality requirements
 
 | ID | Quality | Requirement |
 |---|---|---|
-| QR-01 | Lightweight | No runtime npm dependencies. Bundled `dist/extension.js` < 200 KB. Activation < 50 ms (lazy: on command/tool/view). |
+| QR-01 | Lightweight | No runtime npm dependencies. Bundled `dist/extension.js` < 256 KB (200 KB until v1.2; raised in v1.3, DD-44). Activation < 50 ms (lazy: on command/tool/view). |
 | QR-02 | Safety | Read-only with respect to the user's working tree. Git is invoked via `execFile` with argument arrays, never a shell. LLM-supplied refs and paths are validated, and `--` is used before paths. |
 | QR-03 | Speed for the human | Target < 10 s per step to judge: one click (or key) per verdict, the anchor is centred, and reasoning is ≤ 100 words. |
 | QR-04 | Token economy | `loadPR` result < 3 KB for a 50-file PR. `getDiff` pages ≤ ~400 lines. Other tools return < 1 KB. |
@@ -165,6 +189,11 @@ These requirements come from the first hands-on review of the sample project (§
 | QR-12 *(v1.2)* | Discoverability | A first-time reviewer can walk, judge, comment and finish a review using only visible buttons and links, without knowing any shortcut. Messages never present a normal action as an error or warning. |
 | QR-13 *(v1.2)* | Resumability | Closing VS Code, reopening a review from the Reviews view, and continuing gives the same verdicts, threads, comments and position, with no LLM call. |
 | QR-14 *(v1.2)* | Integrity | A review is never lost silently: a failed save is reported and blocks closing unless the reviewer chooses Close Anyway; deleting waits for pending saves. A damaged review file is skipped, never hides other reviews and never overwrites another folder. Text written by the agent, the PR or the reviewer cannot trigger PRWalker commands. Files in `.pr` contain no absolute paths (DD-33). |
+| QR-15 *(v1.3)* | Credential safety | The token is sent only to the configured API origin, and never appears in a record, a report, a setting, a log line or an error. A link in a PR body or comment is never fetched. Unit tests of `githubApi` (DD-40). |
+| QR-16 *(v1.3)* | API economy | One GraphQL request per inbox refresh, and one per opened PR's conversation or write. The timer and focus refresh pause while the window is unfocused and while the rate limit is under 10%. |
+| QR-17 *(v1.3)* | One home per PR | A PR appears once in the inbox, also when it is requested again after my review and has a local review (DD-37). |
+| QR-18 *(v1.3)* | One thread per comment | A posted comment is shown once, as its GitHub thread, not also as a local thread (DD-38). |
+| QR-19 *(v1.3)* | The LLM cannot post | No tool posts a review, a reply or a resolve. A Copilot reply to a GitHub thread is a local draft that the reviewer posts (DD-39). |
 
 ## 6. Constraints
 
@@ -173,9 +202,11 @@ These requirements come from the first hands-on review of the sample project (§
 - Copilot agent mode is the only driver. LM tool invocations are request/response, so the extension cannot push into the chat.
 - Verdict names are fixed: `accepted`, `modified`, `rejected`, `skipped`, `pending`, `withdrawn`.
 
-## 7. Out of scope (v1.2)
+## 7. Out of scope (v1.3)
 
 Chat participant, webview UI, auto-approve, auto-submit, GitLab submission (FR-63), scoring dashboards, applying suggestions (FR-40), MCP (FR-64), committing or pushing `.pr` files, merging reviews from several reviewers. A list of past reviews is now in scope (FR-89).
+
+Added in v1.3 (DD-15, DD-34): desktop notifications and pop-ups, a single immediate comment, the top-level PR conversation, editing or deleting posted comments, an inbox across repositories that are not in the workspace, a GitLab inbox and threads (FR-63 family), checkout, merge, CI checks, labels, creating PRs, user name and password sign-in, and automatic archive cleaning.
 
 ## 8. Acceptance scenario (v1.1)
 
@@ -233,3 +264,24 @@ Rejected or deferred (v1.1):
 - LLM-generated replay. It would be slow, costly and different each time, which breaks reproducibility.
 - A webview for the scenario. The native comments API and the diff editor already show it, and a webview adds state sync (DD-05).
 - GitLab submission in this version. See FR-63.
+
+### v1.3 (requests from the reviewer)
+
+| Request | Decision | Where |
+|---|---|---|
+| See the PRs waiting for my review in the PRWalker view, open one and review it | **Must.** An inbox in the Reviews view. Clicking a PR opens it; a review needs no walk. | FR-100, FR-102, DD-35, DD-37 |
+| Finish with approve, reject or ask for changes, or only leave standalone comments | **Must.** The outcome is chosen at submit, with a suggestion. "Reject" is Request changes. Standalone comments are a Comment review. | FR-103, DD-34, DD-38 |
+| See the state of PRs I reviewed before, and get back to the review | **Must.** The My reviews group, linked to the local review. Earlier reviews are listed on the PR's page. | FR-105, DD-36, DD-37 |
+| See replies to my comments without opening the PR | **Must.** A count badge, a label and the activity bar badge. No pop-up. | FR-106, DD-37 |
+| Process replies with the LLM or by hand, and accept, reject or close them | **Must** for replies by hand. Accept and close are Resolve; reject is a posted reason. **Should** for Copilot drafts; the reviewer always posts. | FR-107, FR-108, FR-109, DD-39 |
+| Archive merged reviewed PRs and clean the archive | **Should.** The archive is computed. Clean Archive is explicit, and nothing is cleaned automatically. | FR-111, DD-41 |
+| Search any PR by number and review it, even when it is not assigned to me | **Must.** Find… by number, URL or text for the workspace repositories. Other repositories show Open on GitHub only. | FR-101, DD-35, DD-36 |
+| The GitHub token and the server address are configured and stored securely | **Must.** The VS Code account is first; a personal access token is kept in SecretStorage; the server setting covers GitHub Enterprise Server (**Should**). User name and password are rejected: GitHub's API does not accept them. | FR-112, FR-113, DD-40 |
+
+Rejected or deferred (v1.3):
+- Desktop notifications and toasts for replies. The badge is enough, and the pop-ups are noise.
+- A single immediate comment. It notifies once per comment and cannot be previewed; a Comment review posts standalone comments in one batch.
+- User name and password sign-in. GitHub's API does not accept passwords.
+- Reviewable-style dispositions for replies. GitHub cannot store them, so the author would never see them.
+- GitLab inbox and threads. There is no server to verify against.
+- Checkout, merge, CI checks, labels and creating PRs. The GitHub Pull Requests extension does these.

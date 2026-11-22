@@ -38,7 +38,7 @@ describe('review record', () => {
 
   it('toRecord survives a JSON round trip unchanged', () => {
     const rec = s.toRecord(NOW);
-    expect(rec.v).toBe(3);
+    expect(rec.v).toBe(4);
     expect(JSON.parse(JSON.stringify(rec))).toEqual(rec);
     expect(rec.parentId).toBeUndefined();
     expect(rec.recordId).toBe(s.recordId);
@@ -46,9 +46,10 @@ describe('review record', () => {
 
   it('toRecord explains what is missing', () => {
     expect(() => new Session().toRecord()).toThrow(/PR/);
+    // v1.3: a PR without a walk can be recorded
     const noTour = new Session();
     noTour.setPr(fakePr());
-    expect(() => noTour.toRecord()).toThrow(/tour/i);
+    expect(noTour.toRecord().tour).toBeUndefined();
   });
 
   it('replay restores everything under the same record id, from the overview (DD-32)', () => {
@@ -98,7 +99,10 @@ describe('review record', () => {
   it('markSubmitted is kept in the record', () => {
     const info = { url: 'https://x/pr/1#r', at: NOW.toISOString(), event: 'COMMENT' as const };
     s.markSubmitted(info);
-    expect(s.toRecord(NOW).submitted).toEqual(info);
+    const rec = s.toRecord(NOW);
+    expect(rec.submissions).toEqual([info]);
+    expect(rec.submitted).toBeUndefined();
+    expect(rec.status).toBe('completed');
   });
 
   it('newRecordId and missingShas', () => {
@@ -141,7 +145,7 @@ describe('deeper record guard (R3)', () => {
     expect(isReviewRecord(raw)).toBe(true);
     const rec = restoreRecord(raw, '/r')!;
     expect(rec.pr.commits).toEqual([]);
-    expect(rec.tour.steps[0].thread).toEqual([]);
+    expect(rec.tour!.steps[0].thread).toEqual([]);
     expect(rec.notes).toEqual([]);
   });
 

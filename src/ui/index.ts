@@ -1,40 +1,81 @@
 import type { ExtensionDeps } from '../extension';
 import { registerPersistence } from '../state/persist';
-import { registerContentProviders } from './gitContent';
+import { SeenStore } from '../state/seenStore';
+import { registerContentProviders, type DocHooks } from './gitContent';
 import { StepComments } from './comments';
-import { TourTree } from './tree';
+import { ReviewView } from './review';
+import { InboxView } from './inbox';
 import { TourStatusBar } from './statusBar';
 import { Walker } from './walker';
 import { registerCommands } from './commands';
 import { RecordWriter } from './recordWriter';
 import { ChangesView } from './changes';
 import { LineMarks } from './marks';
-import { ReviewsView } from './reviews';
 import { registerSubmit } from './submitUi';
+import { GitHubConnection } from './connection';
+import { RefreshScheduler } from './refresh';
+import { GitHubThreads } from './conversation';
+import { PrActions } from './openPr';
+import { registerFind } from './find';
+import { prPageMarkdown, type EarlierReview } from './prPage';
 
 export interface UiParts {
-  walker: Walker; comments: StepComments; tree: TourTree; writer: RecordWriter; changes: ChangesView; marks: LineMarks; reviews: ReviewsView;
+  walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; changes: ChangesView; marks: LineMarks;
+  inbox: InboxView; conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
 }
 
 export function activateUi(deps: ExtensionDeps): UiParts | undefined {
-  const { context, log } = deps;
+  const { context, log, session } = deps;
   try {
-    // Restore first so the views below build from the restored tour.
+    // Restore first so the views below build from the restored review.
     registerPersistence(deps);
-    registerContentProviders(deps);
+    const connection = new GitHubConnection(deps);
+    deps.githubClient = (o) => connection.client(o);
+    deps.githubServer = () => { const e = connection.endpoint(); return { server: e.server, webHost: e.webHost }; };
+    const seen = new SeenStore(context.globalState);
+
+    const docs: DocHooks = { prPage: () => '', threadPage: () => undefined };
+    const docApi = registerContentProviders(deps, docs);
     const walker = new Walker(deps);
     const comments = new StepComments(deps);
-    const tree = new TourTree(deps);
     const status = new TourStatusBar(deps);
     const writer = new RecordWriter(deps);
     const changes = new ChangesView(deps);
     const marks = new LineMarks(deps);
-    const reviews = new ReviewsView(deps, writer);
+    const inbox = new InboxView(deps, connection, seen, writer);
+    const conversation = new GitHubThreads(deps, connection, seen, comments);
+    const review = new ReviewView(deps, conversation, inbox);
+    const scheduler = new RefreshScheduler(async (reason) => {
+      const result = await inbox.run(reason);
+      if (session.pr) { try { await conversation.load(); } catch (e) { log.debug(`conversation refresh failed: ${String(e)}`); } }
+      return result;
+    }, log);
+    inbox.attach(scheduler);
+    conversation.attach({ scheduler, inbox, marks });
+
+    docs.prPage = () => {
+      const pr = session.pr;
+      if (!pr) return '';
+      const link = inbox.linkOf(pr);
+      const item = link ? inbox.itemOfLink(link) : undefined;
+      const earlier: EarlierReview[] = (link ? inbox.reviewsOfPr(link) : [])
+        .filter((r) => r.summary.recordId !== session.recordId)
+        .map((r) => ({ headSha: r.summary.headSha, status: r.summary.status, event: r.summary.submissions[r.summary.submissions.length - 1]?.event, updatedAt: r.summary.updatedAt }));
+      return prPageMarkdown(pr, session.tour, item?.remote, earlier);
+    };
+    docs.threadPage = (id) => conversation.threadPage(id);
+    context.subscriptions.push(inbox.onDidChangeModel(() => docApi.refreshPrPage()));
+
     deps.flushReview = () => writer.flush();
-    context.subscriptions.push(comments, tree, status, writer, changes, marks, reviews);
-    const parts = { walker, comments, tree, writer, changes, marks, reviews };
+    deps.openThreadsForSummary = () => conversation.unresolvedOwn();
+    context.subscriptions.push(comments, status, writer, changes, marks, inbox, conversation, review, scheduler, connection);
+
+    const actions = new PrActions(deps, { walker, comments, review, writer, inbox, connection });
+    const parts: UiParts = { walker, comments, review, writer, changes, marks, inbox, conversation, connection, scheduler, actions };
     registerCommands(deps, parts);
-    registerSubmit(deps, changes.lines);
+    registerFind(deps, { connection, inbox, actions });
+    registerSubmit(deps, changes.lines, { connection, inbox, scheduler, conversation });
+    scheduler.request('activation');
     return parts;
   } catch (e) {
     log.error(`activateUi failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);

@@ -144,11 +144,11 @@ describe('portableRecord and restoreRecord (FR-88)', () => {
     const p = portableRecord(rec);
     expect(p.pr.repoRoot).toBe('.');
     expect(p.pr.files.every((f) => f.hunks === undefined)).toBe(true);
-    expect(p.tour.steps[0].body).toBe('');
-    expect(p.tour.steps[1].body).not.toBe('');
+    expect(p.tour!.steps[0].body).toBe('');
+    expect(p.tour!.steps[1].body).not.toBe('');
     expect(rec.pr.repoRoot).toBe(REPO);
-    expect(rec.pr.files[0].hunks).toBe(2);
-    expect(rec.tour.steps[0].body).not.toBe('');
+    expect(rec.pr.files[0]?.hunks).toBe(2);
+    expect(rec.tour!.steps[0].body).not.toBe('');
     expect(JSON.stringify(p)).not.toContain('secret');
   });
 
@@ -157,26 +157,27 @@ describe('portableRecord and restoreRecord (FR-88)', () => {
     const disk = JSON.parse(JSON.stringify(portableRecord(rec))) as Record<string, unknown>;
     const back = restoreRecord(disk, '/work/repo')!;
     expect(back.pr.repoRoot).toBe('/work/repo');
-    expect(back.tour.steps[0].body).toBe(rec.tour.steps[0].body);
+    expect(back.tour!.steps[0].body).toBe(rec.tour!.steps[0].body);
     expect(back.status).toBe('open');
     disk.v = 2;
     delete disk.status;
-    expect(restoreRecord(disk, '/w')).toMatchObject({ v: 3, status: 'open' });
+    expect(restoreRecord(disk, '/w')).toMatchObject({ v: 4, status: 'open' });
   });
 
   it('restoreRecord keeps an existing overview body and rejects junk', () => {
     const rec = review().toRecord();
-    rec.tour.steps[0].body = 'Custom.';
-    expect(restoreRecord(rec, '/w')!.tour.steps[0].body).toBe('Custom.');
-    expect(restoreRecord({ v: 4 }, '/w')).toBeUndefined();
+    rec.tour!.steps[0].body = 'Custom.';
+    expect(restoreRecord(rec, '/w')!.tour!.steps[0].body).toBe('Custom.');
+    expect(restoreRecord({ v: 5 }, '/w')).toBeUndefined();
     expect(restoreRecord(null, '/w')).toBeUndefined();
   });
 
-  it('isReviewRecord accepts v2 and v3 only', () => {
+  it('isReviewRecord accepts v2, v3 and v4 only', () => {
     const rec = review().toRecord();
     expect(isReviewRecord(rec)).toBe(true);
     expect(isReviewRecord({ ...rec, v: 2 })).toBe(true);
-    expect(isReviewRecord({ ...rec, v: 4 })).toBe(false);
+    expect(isReviewRecord({ ...rec, v: 3 })).toBe(true);
+    expect(isReviewRecord({ ...rec, v: 5 })).toBe(false);
   });
 });
 

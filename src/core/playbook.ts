@@ -1,11 +1,17 @@
 import type { TourMode } from './types';
 
-export function playbookPrompt(args: { target: string; mode: TourMode }): string {
+/**
+ * `sinceReview` (v1.3, DD-42), e.g. "@1a2b3c4": this is a second round; the PR changed since the reviewer's earlier review.
+ */
+export function playbookPrompt(args: { target: string; mode: TourMode; sinceReview?: string }): string {
   const modeRule =
     args.mode === 'quick'
       ? 'Mode quick: issues and questions only, at most 10 steps.'
       : 'Mode full: also add short context steps that explain the code, up to 20 steps.';
-  return `Review ${args.target} with PRWalker as a scenario: sections are acts, steps are scenes. ${modeRule}
+  const round = args.sinceReview
+    ? `\nThis is a second round: the PR changed since my earlier review ${args.sinceReview}. Review only the changes since then. The loadPR summary lists my unresolved threads (gh:<id> path:line): read the new code for each and suggest Resolve or a reply draft with #prwalkerReply on its gh: id.`
+    : '';
+  return `Review ${args.target} with PRWalker as a scenario: sections are acts, steps are scenes. ${modeRule}${round}
 
 Steps:
 1. Call #prwalkerLoadPR for the target. It does not touch my working tree.
@@ -24,7 +30,8 @@ Rules:
 - Collapse mechanical or generated changes into one 'skim' step.
 - When a 'note' arrives, reply with #prwalkerReply on the note id only if it asks something or you know something I need; otherwise say nothing. When a 'check' arrives, answer every item with #prwalkerReply on its step id: agree or explain why not.
 - React to my verdicts with #prwalkerEditTour: if I reject nits, withdraw the remaining nits. Never re-argue a rejected item.
-- Never submit the review and never post to the PR; I do that.
+- For a 'thread' event, call #prwalkerReply with its gh: id: your reply is a draft that I edit and post.
+- Never submit, post or resolve; I do that.
 - A replay is driven by me; do not re-analyse it.`;
 }
 
@@ -37,7 +44,7 @@ export function continuePrompt(): string {
 
 1. Call #prwalkerAwaitHuman with waitSeconds 0. Its result lists my events: each question names the step, its anchor (file:line) and the start of the finding.
 2. Read the code at that anchor with your own tools before you answer.
-3. Answer each question or check item with #prwalkerReply on its id. Answer a note only if it asks something or you know something I need.
+3. Answer each question or check item with #prwalkerReply on its id. For a 'thread' event, read the code at the PR head, then reply on its gh: id; the reply is a draft that I edit and post. Answer a note only if it asks something or you know something I need.
 4. Then keep looping on #prwalkerAwaitHuman and follow the 'next:' line of each result.
-Never submit the review and never post to the PR; I do that.`;
+Never submit, post or resolve; I do that.`;
 }

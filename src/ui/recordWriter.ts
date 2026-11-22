@@ -59,13 +59,13 @@ export class RecordWriter implements vscode.Disposable {
 
   constructor(private readonly deps: ExtensionDeps) {
     this.sub = deps.session.onDidChange((c) => {
-      if (c.kind === 'tour') { this.suspended = false; this.errorShown = false; }
+      if (c.kind === 'tour' || c.kind === 'review') { this.suspended = false; this.errorShown = false; }
       this.schedule();
     });
   }
 
   private schedule(): void {
-    if (!this.deps.session.tour || this.suspended) return;
+    if (!this.deps.session.hasReview || this.suspended) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -86,9 +86,9 @@ export class RecordWriter implements vscode.Disposable {
   saveNow(opts?: { force?: boolean }): Promise<boolean> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     const { session, log } = this.deps;
-    if (!session.tour || this.suspended) return this.inflight.then(() => true);
+    if (!session.hasReview || this.suspended) return this.inflight.then(() => true);
     const task = this.inflight.then(async (): Promise<boolean> => {
-      if (this.suspended || !session.tour) return true; // closed or deleted while queued
+      if (this.suspended || !session.hasReview) return true; // closed or deleted while queued
       try {
         const rec = session.toRecord();
         const sig = signature(rec);
@@ -116,7 +116,7 @@ export class RecordWriter implements vscode.Disposable {
    * does not rewrite it or change its date. Any later change is saved as usual.
    */
   markSaved(dir: string): void {
-    if (!this.deps.session.tour) return;
+    if (!this.deps.session.hasReview) return;
     const rec = this.deps.session.toRecord();
     this.lastSig = signature(rec);
     this.lastRecordId = rec.recordId;

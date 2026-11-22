@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const watch = process.argv.includes('--watch');
 const tests = process.argv.includes('--tests');
-const MAX_BYTES = 200 * 1024; // QR-01
+const MAX_BYTES = 256 * 1024; // QR-01 (raised from 200 KB in v1.3, DD-44)
 
 const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'], sourcemap: true, logLevel: 'info' };
 

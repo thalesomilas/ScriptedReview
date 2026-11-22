@@ -12,6 +12,8 @@ function md(value: string): vscode.MarkdownString {
   return m;
 }
 
+const isHttp = (u: string | undefined): u is string => !!u && /^https?:\/\//i.test(u);
+
 function rangeOf(a: Anchor): vscode.Range {
   const start = Math.max(0, a.line - 1);
   return new vscode.Range(start, 0, Math.max(start, (a.endLine ?? a.line) - 1), Number.MAX_SAFE_INTEGER);
@@ -47,6 +49,8 @@ export class StepComments implements vscode.Disposable {
   private readonly editing = new Set<string>();
   /** Notes being edited in place. */
   private readonly editingNotes = new Set<string>();
+  /** v1.3 (DD-38): steps and notes whose posted GitHub thread is shown by the GitHub controller; they are not drawn here. */
+  private hiddenPosted: ReadonlySet<string> = new Set();
   /** Id of the tour the threads were built for: a different tour starts from scratch. */
   private builtFor: string | undefined;
   private readonly sub: { dispose(): void };
@@ -64,7 +68,7 @@ export class StepComments implements vscode.Disposable {
     this.notes.commentingRangeProvider = {
       provideCommentingRanges: (doc) => {
         const parsed = parseGitUri(doc.uri);
-        if (!parsed || parsed.empty || !this.deps.session.tour || doc.lineCount === 0) return [];
+        if (!parsed || parsed.empty || !this.deps.session.pr || doc.lineCount === 0) return [];
         return [new vscode.Range(0, 0, Math.max(0, doc.lineCount - 1), 0)];
       },
     };
@@ -73,11 +77,23 @@ export class StepComments implements vscode.Disposable {
         if (c.kind === 'tour') this.rebuild();
         else if (c.kind === 'step') this.updateOne(c.stepId);
         else if (c.kind === 'cursor') this.updateExpansion();
-        else if (c.kind === 'notes') this.syncNotes();
+        else if (c.kind === 'notes' || c.kind === 'review' || c.kind === 'pr') { if (c.kind === 'review') this.refreshPosted(); this.syncNotes(); }
         else if (c.kind === 'cleared') this.clear();
       } catch (e) { deps.log.error(`comments update failed: ${String(e)}`); }
     });
-    if (deps.session.tour) this.rebuild();
+    if (deps.session.tour) this.rebuild(); else this.syncNotes();
+  }
+
+  /** DD-38: the GitHub controller shows these posted items as GitHub threads; hide the local ones. */
+  setPostedHidden(ids: ReadonlySet<string>): void {
+    const same = ids.size === this.hiddenPosted.size && [...ids].every((i) => this.hiddenPosted.has(i));
+    if (same) return;
+    this.hiddenPosted = ids;
+    this.rebuild();
+  }
+
+  private refreshPosted(): void {
+    for (const id of this.threads.keys()) this.updateOne(id);
   }
 
   stepIdFor(thread: vscode.CommentThread): string | undefined { return this.byThread.get(thread); }
@@ -176,7 +192,8 @@ export class StepComments implements vscode.Disposable {
     const editing = this.editing.has(step.id);
     const modified = step.verdict === 'modified' && step.editedBody !== undefined;
     const bar = actionBar(step, tour);
-    const withBar = (text: string) => md(bar ? `${text}\n\n---\n\n${bar}` : text);
+    const posted = step.posted && isHttp(step.posted.url) ? `\n\n*Posted to GitHub* · [Open on GitHub](${step.posted.url})` : '';
+    const withBar = (text: string) => md(bar ? `${text}${posted}\n\n---\n\n${bar}` : `${text}${posted}`);
     const first: vscode.Comment = editing
       ? {
         author: { name: 'Copilot · PRWalker' },
@@ -214,7 +231,7 @@ export class StepComments implements vscode.Disposable {
     const t = diffTargets(pr, step.anchor.file);
     const uri = stepSide(step) === 'base' ? t.base : t.head;
     const thread = this.controller.createCommentThread(uri, range, this.comments(step));
-    thread.label = step.title;
+    thread.label = step.posted ? `${step.title} · Posted` : step.title;
     thread.contextValue = step.kind;
     thread.canReply = step.verdict !== 'withdrawn';
     thread.collapsibleState = this.expanded(step);
@@ -228,21 +245,29 @@ export class StepComments implements vscode.Disposable {
    */
   rebuild(): void {
     const tour = this.deps.session.tour;
-    if (!tour || this.builtFor !== tour.id) this.clear();
-    if (!tour) return;
+    if (!tour) { // a review without a walk: only the comment threads remain
+      for (const t of this.threads.values()) t.dispose();
+      this.threads.clear();
+      this.editing.clear();
+      this.builtFor = undefined;
+      this.syncNotes();
+      return;
+    }
+    if (this.builtFor !== tour.id) this.clear();
     this.builtFor = tour.id;
     for (const t of this.threads.values()) t.dispose();
     this.threads.clear();
     for (const id of [...this.editing]) if (!tour.steps.some((s) => s.id === id && s.anchor)) this.editing.delete(id);
-    for (const s of tour.steps) if (s.anchor) this.create(s);
+    for (const s of tour.steps) if (s.anchor && !this.hiddenPosted.has(s.id)) this.create(s);
     this.syncNotes();
   }
 
   private noteComments(note: Note): vscode.Comment[] {
     const editing = this.editingNotes.has(note.id);
+    const posted = note.posted && isHttp(note.posted.url) ? `\n\n*Posted to GitHub* · [Open on GitHub](${note.posted.url})` : '';
     const first: vscode.Comment = editing
       ? { author: { name: 'You' }, body: note.body, mode: vscode.CommentMode.Editing, contextValue: 'noteEditing' }
-      : { author: { name: 'You' }, body: md(sanitizeMarkdown(note.body)), mode: vscode.CommentMode.Preview, contextValue: 'note' };
+      : { author: { name: 'You' }, body: md(sanitizeMarkdown(note.body) + posted), mode: vscode.CommentMode.Preview, contextValue: 'note' };
     this.noteByComment.set(first, note.id);
     const rest: vscode.Comment[] = note.thread.map((m) => ({
       author: { name: m.author === 'human' ? 'You' : 'Copilot' },
@@ -258,13 +283,14 @@ export class StepComments implements vscode.Disposable {
     if (!pr) return;
     const live = new Set<string>();
     for (const note of this.deps.session.notes ?? []) {
+      if (this.hiddenPosted.has(note.id)) continue;
       live.add(note.id);
       const existing = this.noteThreads.get(note.id);
-      if (existing) { existing.comments = this.noteComments(note); continue; }
+      if (existing) { existing.comments = this.noteComments(note); existing.label = note.posted ? 'Your comment · Posted' : 'Your comment'; continue; }
       const a = note.anchor;
       const t = diffTargets(pr, a.file);
       const thread = this.notes.createCommentThread(a.side === 'base' ? t.base : t.head, rangeOf(a), this.noteComments(note));
-      thread.label = 'Your comment';
+      thread.label = note.posted ? 'Your comment · Posted' : 'Your comment';
       thread.contextValue = 'note';
       thread.canReply = true;
       thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
@@ -285,7 +311,7 @@ export class StepComments implements vscode.Disposable {
     if (!step || !thread) return;
     thread.comments = this.comments(step);
     thread.canReply = step.verdict !== 'withdrawn';
-    thread.label = step.title;
+    thread.label = step.posted ? `${step.title} · Posted` : step.title;
     thread.contextValue = step.kind;
   }
 

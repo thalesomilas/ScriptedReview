@@ -1,18 +1,26 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { promises as fsp } from 'fs';
 import type { ExtensionDeps } from '../extension';
-import type { Anchor, RejectReason, Step, TourMode } from '../core/types';
-import { continuePrompt, playbookPrompt } from '../core/playbook';
+import type { Anchor, InboxItem, RejectReason, Step } from '../core/types';
+import { continuePrompt } from '../core/playbook';
 import { diffTargets, type Walker } from './walker';
 import { anchorOfRange, type StepComments } from './comments';
-import type { TourTree } from './tree';
-import type { ReviewsView } from './reviews';
+import type { ReviewView } from './review';
 import { gitUri, parseGitUri } from './uris';
 import { relativeFolder, type RecordWriter } from './recordWriter';
-import { RECORD_FILE, REPORT_FILE, deleteReview, loadReview, type ReviewSummary } from '../state/reviewStore';
+import { RECORD_FILE, deleteReview } from '../state/reviewStore';
+import type { GitHubConnection } from './connection';
+import type { GitHubThreads } from './conversation';
+import type { InboxView, SavedReview } from './inbox';
+import { itemUrl } from './inbox';
+import type { RefreshScheduler } from './refresh';
+import type { PrActions } from './openPr';
+import { callCopilot, openChat } from './chat';
 
-interface Parts { walker: Walker; comments: StepComments; tree: TourTree; writer: RecordWriter; reviews: ReviewsView }
+interface Parts {
+  walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; inbox: InboxView;
+  conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
+}
 
 interface AddNoteArgs { file: string; line: number; endLine?: number; side?: 'base' | 'head'; body: string }
 
@@ -24,32 +32,41 @@ function setContext(key: string, value: boolean): void {
 
 export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   const { session, log, context } = deps;
-  const { walker, comments, tree, writer, reviews } = parts;
+  const { walker, comments, review, writer, inbox, conversation, connection, scheduler, actions } = parts;
 
   // ---- context keys + auto-open on new tour
   let lastTourId = session.tour?.id;
-  /** True while a saved review is being loaded: the open-review command shows its own step. */
-  let opening = false;
   /** Reviews whose completion message was shown, so that it is shown once. */
   const completionShown = new Set<string>();
   const syncContext = () => {
+    const pr = session.pr;
+    setContext('prwalker.hasPr', !!pr);
+    setContext('prwalker.hasWalk', !!session.tour);
     setContext('prwalker.hasTour', !!session.tour);
     setContext('prwalker.active', !!session.tour && !session.tour.stale);
     setContext('prwalker.waiting', session.agentWaiting);
     setContext('prwalker.hasPendingEvents', session.pendingEventCount > 0);
+    setContext('prwalker.canSubmit', !!pr && pr.spec.host === 'github' && !!pr.spec.number);
+  };
+  const syncConnected = () => {
+    let on = false;
+    try { on = connection.state.connected; } catch { on = false; }
+    setContext('prwalker.github.connected', on);
   };
   syncContext();
+  syncConnected();
+  const connSub = connection.onDidChange(syncConnected);
   const sub = session.onDidChange((c) => {
     syncContext();
     if (c.kind === 'tour' && session.tour && session.tour.id !== lastTourId) {
       lastTourId = session.tour.id;
-      if (opening) return;
+      if (actions.opening) return;
       void (async () => {
         try {
           await vscode.commands.executeCommand('workbench.view.extension.prwalker');
           const first = session.tour?.steps.find((s) => s.kind === 'overview') ?? session.tour?.steps[0];
           if (first) await walker.openStep(first);
-          await tree.reveal();
+          await review.reveal();
           offerHeaderActions();
         } catch (e) { log.error(`auto-open failed: ${String(e)}`); }
       })();
@@ -59,7 +76,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       void showCompletion();
     }
   });
-  context.subscriptions.push({ dispose: () => sub.dispose() });
+  context.subscriptions.push({ dispose: () => { sub.dispose(); connSub.dispose(); } });
 
   // ---- helpers
   const resolveStep = (arg: unknown): Step | undefined => {
@@ -76,65 +93,17 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   };
   const needStep = (arg: unknown): Step | undefined => {
     const s = resolveStep(arg);
-    if (!s) void vscode.window.showInformationMessage('PRWalker: no active step. Ask Copilot to start a tour first.');
+    if (!s) void vscode.window.showInformationMessage('PRWalker: no active step. Use Walk with Copilot… in the Review view first.');
     return s;
   };
-  const info = (msg: string) => { void vscode.window.showInformationMessage(msg); };
+  const info = (msg: string) => actions.info(msg);
   const openFirstOpen = async (): Promise<void> => {
     const s = session.tour?.steps.find((x) => x.verdict === 'pending' && (x.kind === 'issue' || (x.kind === 'question' && x.answer === undefined)));
     if (s) await walker.openStep(s);
   };
-  /** The folder the review was saved to, relative to the repository (".pr/<key>"), if it was saved. */
-  const savedFolder = (): string | undefined => {
+  const canSubmit = (): boolean => {
     const pr = session.pr;
-    return pr && writer.lastDir && writer.lastRecordId === session.recordId ? relativeFolder(pr.repoRoot, writer.lastDir) : undefined;
-  };
-  const openFile = async (file: string): Promise<void> => {
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
-    await vscode.window.showTextDocument(doc, { preview: false });
-  };
-
-  const fileExists = async (file: string): Promise<boolean> => { try { await fsp.stat(file); return true; } catch { return false; } };
-  /** Path of review.md in `dir` if it exists. */
-  const reportIn = async (dir: string | undefined): Promise<string | undefined> => {
-    if (!dir) return undefined;
-    const p = path.join(dir, REPORT_FILE);
-    return (await fileExists(p)) ? p : undefined;
-  };
-  /** The report of the open review: saved first if it is missing; undefined if it still does not exist. */
-  const reportOfOpen = async (): Promise<string | undefined> => {
-    const have = await reportIn(writer.lastDir);
-    if (have) return have;
-    if (!session.tour) return undefined;
-    await writer.saveNow({ force: true });
-    return reportIn(writer.lastDir);
-  };
-
-  /**
-   * Saves the review, then closes the walkthrough completely (session, threads, marks, contexts).
-   * If the final save fails the review stays open unless the reviewer picks "Close Anyway". Returns true when closed.
-   */
-  const closeSession = async (mode: 'complete' | 'close', announce = false): Promise<boolean> => {
-    session.finish(mode);
-    const saved = await writer.saveNow();
-    if (!saved) {
-      const pick = await vscode.window.showErrorMessage(
-        `Could not save the review: ${writer.lastError ?? 'unknown error'}`, { modal: true }, 'Close Anyway');
-      if (pick !== 'Close Anyway') return false;
-    }
-    const rel = saved ? savedFolder() : undefined;
-    const report = saved ? await reportOfOpen() : await reportIn(writer.lastDir);
-    session.clear();
-    comments.clear();
-    setContext('prwalker.active', false);
-    setContext('prwalker.hasTour', false);
-    if (!announce) return true;
-    const text = mode === 'complete' ? 'Review finished.' : 'Review closed.';
-    void vscode.window.showInformationMessage(
-      `${text}${rel ? ` Saved to ${rel}/.` : ''}`, ...(report ? ['Open Report'] : [])).then((pick) => {
-      if (pick === 'Open Report' && report) void openFile(report);
-    });
-    return true;
+    return !!pr && pr.spec.host === 'github' && !!pr.spec.number;
   };
 
   // Notifications are not awaited: a command must not stay pending until the toast is dismissed.
@@ -148,22 +117,20 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     const steps = session.tour?.steps ?? [];
     const count = (v: string) => steps.filter((s) => s.verdict === v).length;
     const modified = count('modified');
-    const parts = [`${count('accepted')} accepted`, ...(modified ? [`${modified} modified`] : []), `${count('rejected')} rejected`, `${count('skipped')} skipped`];
-    const rel = savedFolder();
-    const pr = session.pr;
-    const canSubmit = pr?.spec.host === 'github' && !!pr.spec.number;
-    const hasReport = !!(await reportIn(dir));
+    const parts2 = [`${count('accepted')} accepted`, ...(modified ? [`${modified} modified`] : []), `${count('rejected')} rejected`, `${count('skipped')} skipped`];
+    const rel = actions.savedFolder();
+    const hasReport = !!(await actions.reportIn(dir));
     const pick = await vscode.window.showInformationMessage(
-      `Review complete · ${parts.join(', ')}.${rel ? ` Saved to ${rel}/.` : ''}`,
-      ...(hasReport ? ['Open Report'] : []), ...(canSubmit ? ['Submit Review…'] : []), 'Finish Review');
+      `Review complete · ${parts2.join(', ')}.${rel ? ` Saved to ${rel}/.` : ''}`,
+      ...(hasReport ? ['Open Report'] : []), ...(canSubmit() ? ['Submit to GitHub…'] : []), 'Finish Review');
     if (!pick) return;
     if (pick === 'Open Report') {
-      const report = await reportIn(dir); // the saved folder still works after the review was closed
-      if (report) await openFile(report); else info('The report is no longer there.');
+      const report = await actions.reportIn(dir); // the saved folder still works after the review was closed
+      if (report) await actions.openFile(report); else info('The report is no longer there.');
       return;
     }
     if (session.recordId !== captured) { info('That review is already closed.'); return; }
-    if (pick === 'Submit Review…') await vscode.commands.executeCommand('prwalker.submitReview');
+    if (pick === 'Submit to GitHub…') await vscode.commands.executeCommand('prwalker.submitReview');
     else if (pick === 'Finish Review') await vscode.commands.executeCommand('prwalker.finish');
   };
   const atEnd = () => {
@@ -183,28 +150,12 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   };
   const safe = <A extends unknown[]>(name: string, fn: (...a: A) => unknown) =>
     async (...a: A) => {
-      try { await fn(...a); } catch (e) {
+      try { return await fn(...a); } catch (e) {
         log.error(`${name} failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
         void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+        return undefined;
       }
     };
-  const openChat = async (query: string): Promise<void> => {
-    try {
-      await vscode.commands.executeCommand('workbench.action.chat.open', { query, mode: 'agent' });
-      return;
-    } catch (e) { log.debug(`chat.open with options failed: ${String(e)}`); }
-    try {
-      await vscode.commands.executeCommand('workbench.action.chat.open', query);
-      return;
-    } catch (e) { log.debug(`chat.open with string failed: ${String(e)}`); }
-    await vscode.env.clipboard.writeText(query);
-    void vscode.window.showInformationMessage('PRWalker: could not open Copilot Chat. The prompt was copied to the clipboard; paste it into agent mode.');
-  };
-  /** DD-29: asking is the only thing that calls Copilot. With no agent waiting, the chat opens with the continue prompt. */
-  const callCopilot = () => {
-    vscode.window.setStatusBarMessage('$(comment-discussion) Sent to Copilot', 3000);
-    if (!session.agentWaiting) void openChat(continuePrompt());
-  };
   /** FR-83: offer once to keep the side-bar buttons visible without hover. */
   const offerHeaderActions = () => {
     if (context.globalState.get<boolean>(ASKED_KEY)) return;
@@ -278,7 +229,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     const text = await vscode.window.showInputBox({ prompt: 'Ask Copilot about this step', placeHolder: s.title, ignoreFocusOut: true });
     if (!text?.trim()) return;
     session.ask(s.id, text.trim());
-    callCopilot();
+    callCopilot(deps);
   });
   reg('prwalker.answer', async (arg?: unknown) => {
     const s = needStep(arg); if (!s) return;
@@ -297,7 +248,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (!text?.trim()) return;
     session.setCurrent(s.id);
     session.answer(s.id, text.trim());
-    callCopilot();
+    callCopilot(deps);
     await advance();
   });
   reg('prwalker.modify', async (arg?: unknown, text?: unknown) => {
@@ -335,7 +286,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (!id) return;
     session.ask(id, text);
     reply.text = '';
-    callCopilot();
+    callCopilot(deps);
   });
   reg('prwalker.answerReply', async (reply?: vscode.CommentReply) => {
     const text = reply?.text?.trim();
@@ -344,7 +295,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (!id) return;
     session.answer(id, text);
     reply.text = '';
-    callCopilot();
+    callCopilot(deps);
   });
 
   // ---- reviewer comments: drafts, save, edit, delete with undo
@@ -388,7 +339,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     });
   });
   reg('prwalker.addNote', async (arg?: unknown) => {
-    if (!session.tour || !session.pr) { info('PRWalker: start a review first.'); return; }
+    if (!session.pr) { info('PRWalker: open a pull request first.'); return; }
     if (typeof arg === 'string') { // from a thread's action bar: a draft on the step's lines
       const s = session.getStep(arg);
       if (!s?.anchor) { info('This step has no lines to comment on.'); return; }
@@ -411,147 +362,114 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     comments.startDraft(anchor);
   });
   reg('prwalker.check', async () => {
-    if (!session.tour) { info('PRWalker: no active tour.'); return; }
+    if (!session.tour) { info('PRWalker: no active walk.'); return; }
     const items = session.requestCheck();
     if (!items.length) { info('Nothing to check yet — accept, reject or skip a finding first.'); return; }
-    callCopilot();
+    callCopilot(deps);
   });
 
-  // ---- saved reviews
-  const missingSha = async (shas: string[]): Promise<string | undefined> => {
-    const git = await deps.getGit();
-    for (const sha of shas) {
-      try { await git.run(['cat-file', '-e', `${sha}^{commit}`]); } catch { return sha; }
-    }
-    return undefined;
+  // ---- the Reviews list: open, find, delete, archive
+  const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
+  /** The saved reviews behind a tree node, an inbox item or a record id. */
+  const savedOfArg = (arg: unknown): SavedReview[] => {
+    if (Array.isArray(arg)) arg = arg[0];
+    if (typeof arg === 'string') { const s = inbox.savedById(arg); return s ? [s] : []; }
+    if (!isRecord(arg)) return [];
+    if (arg.type === 'item' && isRecord(arg.item)) return inbox.savedOf(arg.item as unknown as InboxItem);
+    if (Array.isArray(arg.reviews) && typeof arg.group === 'string') return inbox.savedOf(arg as unknown as InboxItem);
+    if (isRecord(arg.summary) && typeof arg.root === 'string') return [arg as unknown as SavedReview];
+    return [];
   };
-  const summaryOf = (arg: unknown): ReviewSummary | undefined => {
-    const a = arg as { type?: string; summary?: ReviewSummary; recordId?: string; file?: string } | undefined;
-    if (!a || typeof a !== 'object') return undefined;
-    if (a.type === 'review') return a.summary;
-    return a.recordId && a.file ? (a as ReviewSummary) : undefined;
-  };
-  const pickReview = async (arg: unknown, title: string): Promise<ReviewSummary | undefined> => {
-    const given = summaryOf(arg);
+  const pickSaved = async (arg: unknown, title: string): Promise<SavedReview | undefined> => {
+    const given = savedOfArg(arg)[0];
     if (given) return given;
-    const all = await reviews.load();
-    if (typeof arg === 'string') return all.find((r) => r.recordId === arg);
+    await inbox.reloadSaved();
+    const all = inbox.reviews();
     if (!all.length) { info('No saved reviews yet.'); return undefined; }
-    const root = (await deps.getGit()).repoRoot;
     const pick = await vscode.window.showQuickPick(
       all.map((r) => ({
-        label: r.title || r.prId,
-        description: `${r.prLabel} @${r.headSha.slice(0, 7)} · ${r.judged}/${r.total} · ${r.status === 'completed' ? 'completed' : 'in progress'}${r.submitted ? ' · submitted' : ''}`,
-        detail: r.legacy ? 'older storage' : relativeFolder(root, r.dir),
-        summary: r,
+        label: r.summary.title || r.summary.prId,
+        description: `${r.summary.prLabel} @${r.summary.headSha.slice(0, 7)} · ${r.summary.judged}/${r.summary.total} · ${r.summary.status === 'completed' ? 'completed' : 'in progress'}`,
+        detail: r.summary.legacy ? 'older storage' : relativeFolder(r.root, r.summary.dir),
+        saved: r,
       })),
       { title, placeHolder: 'Pick a review', matchOnDetail: true });
-    return pick?.summary;
+    return pick?.saved;
   };
-  /** Loads a saved review into the session and shows it; resume keeps its state, replay starts over. No chat, no events. */
-  const loadSaved = async (summary: ReviewSummary, mode: 'resume' | 'replay'): Promise<void> => {
-    // Clicking the review that is already open just shows its current step.
-    if (mode === 'resume' && session.tour && summary.recordId === session.recordId) {
-      const cur = (session.currentStepId ? session.getStep(session.currentStepId) : undefined) ?? session.tour.steps[0];
-      if (cur) await walker.openStep(cur);
-      return;
-    }
-    const git = await deps.getGit();
-    const rec = await loadReview(summary.file, git.repoRoot);
-    if (!rec) { void vscode.window.showErrorMessage(`PRWalker: the review "${summary.title}" could not be read.`); return; }
-    const missing = await missingSha([rec.pr.baseSha, rec.pr.headSha]);
-    if (missing) {
-      void vscode.window.showErrorMessage(`PRWalker: cannot open "${rec.tour.title}": commit ${missing.slice(0, 12)} is not in this repository. Fetch it and try again.`);
-      return;
-    }
-    // Everything is checked before the open review is closed; if it cannot be saved it stays open.
-    if (session.tour && !(await closeSession('close'))) return; // the review that is open now is saved and closed quietly
-    opening = true;
-    try { session.loadRecord(rec, mode); } catch (e) {
-      session.clear();
-      comments.clear();
-      void vscode.window.showErrorMessage(`PRWalker: This review file is damaged: ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    } finally { opening = false; }
-    if (!summary.legacy) writer.markSaved(summary.dir);
-    else {
-      await writer.saveNow();
-      // An older-storage record moves to the review folder: delete the old file only after the new one is written.
-      if (writer.lastRecordId === rec.recordId && writer.lastDir) await deleteReview(summary);
-    }
-    await vscode.commands.executeCommand('workbench.view.extension.prwalker');
-    const step = (session.currentStepId ? session.getStep(session.currentStepId) : undefined) ?? session.tour?.steps[0];
-    if (step) await walker.openStep(step);
-    await tree.reveal();
-    reviews.refresh();
-    if (mode === 'replay') info('Opened at the first step. Your answers are kept.');
-    offerHeaderActions();
-  };
-  reg('prwalker.openReview', async (arg?: unknown) => {
-    const s = await pickReview(arg, 'Open a saved review');
-    if (s) await loadSaved(s, 'resume');
-  });
+  reg('prwalker.openPullRequest', async (arg?: unknown) => actions.openPullRequest(arg));
   reg('prwalker.replayReview', async (arg?: unknown) => {
-    const s = await pickReview(arg, 'Replay a saved review from the start');
-    if (s) await loadSaved(s, 'replay');
+    const s = await pickSaved(arg, 'Replay a saved review from the start');
+    if (s) await actions.loadSaved(s, 'replay');
   });
-  reg('prwalker.searchReviews', async () => {
-    const all = await reviews.load();
-    if (!all.length) { info('No saved reviews yet.'); return; }
-    const pick = await vscode.window.showQuickPick(
-      all.map((r) => ({
-        label: r.title || r.prId,
-        description: `${r.prLabel} @${r.headSha.slice(0, 7)} · ${r.status === 'completed' ? 'completed' : 'in progress'} · ${r.judged}/${r.total}`,
-        detail: r.stepTitles.join(' · '),
-        summary: r,
-      })),
-      { title: 'Search reviews', placeHolder: 'Search by title, PR, branch or step', matchOnDescription: true, matchOnDetail: true });
-    if (pick) await loadSaved(pick.summary, 'resume');
+  reg('prwalker.refreshReviews', async () => { scheduler.request('manual'); });
+  reg('prwalker.connectGitHub', async () => { await connection.connect(); });
+  reg('prwalker.disconnectGitHub', async () => { await connection.disconnect(); });
+  reg('prwalker.cleanArchive', async () => { await inbox.cleanArchive(); });
+  reg('prwalker.markAllRead', async (arg?: unknown) => {
+    const a = Array.isArray(arg) ? arg[0] : arg;
+    if (isRecord(a) && a.type === 'item' && isRecord(a.item)) await inbox.markAllRead(a.item as unknown as InboxItem);
+    else await conversation.markAllRead();
   });
-  reg('prwalker.refreshReviews', async () => { reviews.refresh(); });
+  reg('prwalker.openOnGitHub', async (arg?: unknown) => {
+    const a = Array.isArray(arg) ? arg[0] : arg;
+    let url: string | undefined;
+    if (isRecord(a) && a.type === 'item' && isRecord(a.item)) url = itemUrl(a.item as unknown as InboxItem);
+    else {
+      const pr = session.pr;
+      url = pr?.webUrl;
+      const link = pr ? inbox.linkOf(pr) : undefined;
+      if (!url && link) url = `${link.server.replace(/\/+$/, '')}/${link.owner}/${link.repo}/pull/${link.number}`;
+    }
+    if (url && /^https?:\/\//i.test(url)) await vscode.env.openExternal(vscode.Uri.parse(url));
+    else info('This pull request has no page on GitHub.');
+  });
+  reg('prwalker.openAbout', async () => { if (session.pr) await walker.showAbout(); });
+  reg('prwalker.walkWithCopilot', async () => { await actions.walkWithCopilot(); });
+  reg('prwalker.changesSince', async () => { await actions.changesSince(); });
   reg('prwalker.deleteReview', async (arg?: unknown, selected?: unknown) => {
-    let list = (Array.isArray(selected) ? selected : [arg]).map(summaryOf).filter((x): x is ReviewSummary => !!x);
-    if (!list.length) { const one = await pickReview(arg, 'Delete a saved review'); list = one ? [one] : []; }
+    const nodes = Array.isArray(selected) && selected.length ? selected : [arg];
+    const seen = new Set<string>();
+    let list: SavedReview[] = [];
+    for (const n of nodes) for (const s of savedOfArg(n)) if (!seen.has(s.summary.recordId)) { seen.add(s.summary.recordId); list.push(s); }
+    if (!list.length) { const one = await pickSaved(arg, 'Delete a saved review'); list = one ? [one] : []; }
     if (!list.length) return;
-    const root = (await deps.getGit()).repoRoot;
-    const where = (r: ReviewSummary) => (r.legacy ? 'older saved record' : relativeFolder(root, r.dir));
-    const head = list.length === 1 ? `Delete the review "${list[0].title}"?` : `Delete ${list.length} reviews?`;
+    const where = (r: SavedReview) => (r.summary.legacy ? 'older saved record' : relativeFolder(r.root, r.summary.dir));
+    const head = list.length === 1 ? `Delete the review "${list[0].summary.title}"?` : `Delete ${list.length} reviews?`;
     const pick = await vscode.window.showWarningMessage(
-      head, { modal: true, detail: `${list.map(where).join(', ')}
-This removes the record and the report. It cannot be undone.` }, 'Delete');
+      head, { modal: true, detail: `${list.map(where).join(', ')}\nThis removes the record and the report. It cannot be undone.` }, 'Delete');
     if (pick !== 'Delete') return;
     for (const r of list) {
-      if (r.recordId === session.recordId) { // an open review is closed first, and must not be saved again
+      if (r.summary.recordId === session.recordId) { // an open review is closed first, and must not be saved again
         await writer.cancel();
         session.finish('close');
         session.clear();
         comments.clear();
       }
-      await deleteReview(r);
+      await deleteReview(r.summary);
     }
-    reviews.refresh();
+    inbox.refreshLocal();
     info(list.length === 1 ? 'Review deleted.' : `${list.length} reviews deleted.`);
   });
   reg('prwalker.openReport', async (arg?: unknown) => {
-    const s = summaryOf(arg);
-    if (s) {
-      if (!s.report) { info('This review has no report yet. Open it to move it to the review folder.'); return; }
-      await openFile(s.report);
+    const given = savedOfArg(arg)[0];
+    if (given) {
+      if (!given.summary.report) { info('This review has no report yet. Open it to move it to the review folder.'); return; }
+      await actions.openFile(given.summary.report);
       return;
     }
-    if (!session.tour) { info('PRWalker: no review is open.'); return; }
+    if (!session.hasReview) { info('PRWalker: this pull request has no review yet.'); return; }
     if (!(await writer.saveNow())) {
       void vscode.window.showWarningMessage(`PRWalker could not save the review: ${writer.lastError ?? 'unknown error'}`);
     }
-    const report = await reportOfOpen();
+    const report = await actions.reportOfOpen();
     if (!report) { info('The review report has not been saved yet.'); return; }
-    await openFile(report);
+    await actions.openFile(report);
   });
   reg('prwalker.revealReview', async (arg?: unknown) => {
-    const s = summaryOf(arg);
-    let file = s?.file;
+    const given = savedOfArg(arg)[0];
+    let file = given?.summary.file;
     if (!file) {
-      if (!session.tour) { info('PRWalker: no review is open.'); return; }
+      if (!session.hasReview) { info('PRWalker: this pull request has no review yet.'); return; }
       await writer.saveNow();
       if (writer.lastDir) file = path.join(writer.lastDir, RECORD_FILE);
     }
@@ -560,26 +478,18 @@ This removes the record and the report. It cannot be undone.` }, 'Delete');
   });
 
   // ---- chat
-  reg('prwalker.sendToCopilot', async () => { await openChat(continuePrompt()); });
+  reg('prwalker.sendToCopilot', async () => { await openChat(deps, continuePrompt()); });
+  /** Palette entry for chat-first users: Find…, then Walk with Copilot… (DD-35). */
   reg('prwalker.reviewPR', async () => {
-    const target = await vscode.window.showInputBox({
-      prompt: 'PR/MR number or URL, or base..head', placeHolder: '42, https://github.com/o/r/pull/42, main..feature', ignoreFocusOut: true,
-    });
-    if (!target?.trim()) return;
-    const modes: Array<vscode.QuickPickItem & { mode: TourMode }> = [
-      { label: 'Quick pass (issues & questions)', mode: 'quick' },
-      { label: 'Full walkthrough (with explanations)', mode: 'full' },
-    ];
-    const pick = await vscode.window.showQuickPick(modes, { title: 'Review mode' });
-    if (!pick) return;
-    await openChat(playbookPrompt({ target: target.trim(), mode: pick.mode }));
+    const opened = await vscode.commands.executeCommand<boolean>('prwalker.find');
+    if (opened && session.pr && !session.tour) await actions.walkWithCopilot();
   });
 
-  // ---- finish and close (DD-30, DD-32): always fully closes the walkthrough
+  // ---- finish and close (DD-30, DD-32, DD-35): both close the PR; Finish marks the review completed
   reg('prwalker.finish', async () => {
-    if (!session.tour) return;
+    if (!session.pr) return;
     let mode: 'complete' | 'close' = 'complete';
-    if (!session.complete) {
+    if (session.tour && !session.complete) {
       const n = session.openCount;
       const pick = await vscode.window.showInformationMessage(
         n > 0 ? `${n} finding${n === 1 ? ' is' : 's are'} still open.` : 'Some steps are not finished yet.',
@@ -589,10 +499,10 @@ This removes the record and the report. It cannot be undone.` }, 'Delete');
       if (pick === 'Close for Now') mode = 'close';
       else if (pick !== 'Finish Anyway') return;
     }
-    await closeSession(mode, true);
+    await actions.closeSession(mode, true);
   });
   reg('prwalker.closeReview', async () => {
-    if (session.tour) await closeSession('close', true);
+    if (session.pr) await actions.closeSession('close', true);
   });
 
   // ---- navigation to code

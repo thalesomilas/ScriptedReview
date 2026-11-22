@@ -30,6 +30,18 @@ export function stepSide(step: Step): Side { return step.anchor?.side ?? 'head';
 export class Walker {
   constructor(private readonly deps: ExtensionDeps) {}
 
+  /** The PR page (title, author, description, earlier reviews): a markdown preview (DD-36). */
+  async showAbout(): Promise<void> {
+    const uri = docUri('pr.md');
+    try {
+      await vscode.commands.executeCommand('markdown.showPreview', uri);
+    } catch (e) {
+      this.deps.log.debug(`markdown.showPreview failed: ${String(e)}`);
+      const doc = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(doc, { preview: true });
+    }
+  }
+
   async showOverview(): Promise<void> {
     const uri = docUri('overview.md');
     try {

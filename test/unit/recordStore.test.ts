@@ -33,7 +33,7 @@ function makeRecord(recordId: string, updatedAt: string, steps: Step[] = [], ove
   };
   const notes: Note[] = [];
   return {
-    v: 3,
+    v: 3 as unknown as 4,
     status: 'open',
     recordId,
     createdAt: '2026-11-01T00:00:00.000Z',

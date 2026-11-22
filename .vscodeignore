@@ -1,0 +1,24 @@
+# Packaging (vsce --no-dependencies). Ship the bundle, the manifest and the user-facing docs only.
+.vscode/**
+.vscode-test/**
+.tools/**
+.pairs/**
+.git/**
+.gitignore
+.vscodeignore
+docs/**
+scripts/**
+src/**
+test/**
+out/**
+node_modules/**
+media/**
+dist/**/*.map
+dist/test/**
+**/*.ts
+**/*.map
+esbuild.mjs
+tsconfig.json
+vitest.config.mjs
+requirements.md
+package-lock.json

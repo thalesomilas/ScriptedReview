@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import type { ExtensionDeps } from '../extension';
-import type { ChangedFile, FileDiff, PrInfo } from '../core/types';
+import type { FileDiff } from '../core/types';
 import { getFileDiff } from '../core/loader';
 import { diffTargets } from './walker';
 import { parseGitUri } from './uris';
@@ -66,14 +66,11 @@ export class DiffLineCache {
   }
 }
 
-const ICONS: Record<string, string> = {
-  added: 'diff-added', deleted: 'diff-removed', renamed: 'diff-renamed', modified: 'diff-modified',
-};
-
-export class ChangesView implements vscode.TreeDataProvider<ChangedFile>, vscode.Disposable {
-  private readonly emitter = new vscode.EventEmitter<ChangedFile | undefined>();
-  readonly onDidChangeTreeData = this.emitter.event;
-  readonly view: vscode.TreeView<ChangedFile>;
+/**
+ * Changed-line decorations on the PR documents and the diff opener. (v1.3: the changed-files list is the Files
+ * group of the Review view, ui/review.ts.)
+ */
+export class ChangesView implements vscode.Disposable {
   readonly lines: DiffLineCache;
   private readonly added = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
@@ -88,7 +85,6 @@ export class ChangesView implements vscode.TreeDataProvider<ChangedFile>, vscode
 
   constructor(private readonly deps: ExtensionDeps) {
     this.lines = new DiffLineCache(deps);
-    this.view = vscode.window.createTreeView<ChangedFile>('prwalker.changes', { treeDataProvider: this });
     this.disposables.push(
       deps.session.onDidChange((c) => {
         if (c.kind === 'cursor' || c.kind === 'waiting') return;
@@ -97,23 +93,18 @@ export class ChangesView implements vscode.TreeDataProvider<ChangedFile>, vscode
       vscode.window.onDidChangeVisibleTextEditors(() => void this.decorateAll()),
       vscode.commands.registerCommand('prwalker.openChangedFile', (file?: string) => this.open(file)),
     );
-    this.updateChrome();
     void this.decorateAll();
   }
 
   dispose(): void {
     if (this.timer) clearTimeout(this.timer);
     for (const d of this.disposables) d.dispose();
-    this.added.dispose(); this.removed.dispose(); this.view.dispose(); this.emitter.dispose();
+    this.added.dispose(); this.removed.dispose();
   }
 
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.emitter.fire(undefined);
-      this.updateChrome();
-      void this.decorateAll();
-    }, 50);
+    this.timer = setTimeout(() => { void this.decorateAll(); }, 50);
   }
 
   // ---- decorations
@@ -135,50 +126,6 @@ export class ChangesView implements vscode.TreeDataProvider<ChangedFile>, vscode
     const isBase = !isHead && parsed.sha === pr.baseSha;
     editor.setDecorations(this.added, isHead ? sets.added.map(rng) : []);
     editor.setDecorations(this.removed, isBase ? sets.deleted.map(rng) : []);
-  }
-
-  // ---- tree
-  private fileSteps(pr: PrInfo, f: ChangedFile) {
-    const tour = this.deps.session.tour;
-    return (tour?.steps ?? []).filter((s) =>
-      (s.kind === 'issue' || s.kind === 'question') && s.verdict !== 'withdrawn' &&
-      s.anchor && (s.anchor.file === f.path || s.anchor.file === f.oldPath));
-  }
-
-  private reviewed(pr: PrInfo, f: ChangedFile): boolean | undefined {
-    const steps = this.fileSteps(pr, f);
-    if (!steps.length) return undefined;
-    return steps.every((s) => s.verdict !== 'pending' || (s.kind === 'question' && !!s.answer));
-  }
-
-  private updateChrome(): void {
-    const pr = this.deps.session.pr;
-    if (!pr) { this.view.message = undefined; return; }
-    let total = 0; let done = 0;
-    for (const f of pr.files) {
-      const r = this.reviewed(pr, f);
-      if (r === undefined) continue;
-      total++; if (r) done++;
-    }
-    this.view.message = total ? `reviewed ${done}/${total} files with findings` : `${pr.files.length} changed files`;
-  }
-
-  getChildren(): ChangedFile[] { return this.deps.session.pr?.files ?? []; }
-
-  getTreeItem(f: ChangedFile): vscode.TreeItem {
-    const pr = this.deps.session.pr!;
-    const item = new vscode.TreeItem(path.posix.basename(f.path), vscode.TreeItemCollapsibleState.None);
-    item.id = `file:${pr.id}:${f.path}`;
-    const dir = path.posix.dirname(f.path);
-    const stat = f.binary ? 'binary' : `+${f.additions} −${f.deletions}`;
-    const r = this.reviewed(pr, f);
-    item.description = `${r === true ? '✓ ' : ''}${stat}${dir && dir !== '.' ? ` · ${dir}` : ''}`;
-    const rev = r === true ? 'reviewed' : r === false ? 'has pending findings' : 'no findings';
-    item.tooltip = `${f.path}${f.oldPath ? ` (renamed from ${f.oldPath})` : ''}\n${f.status} · ${stat} · ${rev}`;
-    item.iconPath = new vscode.ThemeIcon(ICONS[f.status] ?? 'diff-modified');
-    item.contextValue = 'file';
-    item.command = { command: 'prwalker.openChangedFile', title: 'Open Diff', arguments: [f.path] };
-    return item;
   }
 
   /** Opens the diff of a file at its first changed line. */

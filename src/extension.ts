@@ -5,6 +5,7 @@ import { Git, findRepoRoot } from './core/git';
 import { registerTools } from './tools';
 import { activateUi, type UiParts } from './ui';
 import type { IGit } from './core/types';
+import type { GitHubClient } from './host/githubApi';
 
 export interface ExtensionDeps {
   context: vscode.ExtensionContext;
@@ -14,6 +15,13 @@ export interface ExtensionDeps {
   getGit(): Promise<IGit>;
   /** Writes a pending review save and waits for saves in flight (set by the UI; used before a loaded tour is replaced). */
   flushReview?(): Promise<unknown>;
+  // v1.3 hooks, set by the UI (ui/index.ts) and used by tools (loadPR):
+  /** GitHub client from the connection (DD-40). Silent unless interactive. undefined when not connected. */
+  githubClient?(opts?: { interactive?: boolean }): Promise<GitHubClient | undefined>;
+  /** Configured GitHub server (web origin and host), so the loader can link PRs on GHES (pr.link). */
+  githubServer?(): { server: string; webHost: string };
+  /** The reviewer's unresolved threads of the open PR for the loadPR summary of a "changes since" review (DD-42). */
+  openThreadsForSummary?(): Promise<Array<{ id: string; path: string; line?: number; text: string }> | undefined>;
 }
 
 /** Exported API (used by the integration tests). */

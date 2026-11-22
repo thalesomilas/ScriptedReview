@@ -100,12 +100,15 @@ const LOOP_TOUR = {
   ],
 };
 
+interface TreeNode { type: string; group?: string; item?: { label: string } }
 interface Api {
   session: {
+    pr?: { id: string };
     tour?: { steps: Array<{ id: string; verdict: string; editedBody?: string; thread: Array<{ author: string; body: string }> }> };
     notes: Array<{ id: string; body: string; anchor: { file: string; line: number; side?: string } }>;
     ask(stepId: string, text: string): void;
     answer(stepId: string, text: string): void;
+    setPosted(itemId: string, posted: { commentId: number; url: string }): void;
     agentWaiting: boolean;
     complete: boolean;
   };
@@ -114,9 +117,11 @@ interface Api {
       threadFor(stepId: string): vscode.CommentThread | undefined;
       startEdit(stepId: string): boolean;
       noteThreadFor(noteId: string): vscode.CommentThread | undefined;
-      noteThreadFor(noteId: string): vscode.CommentThread | undefined;
+      setPostedHidden(ids: ReadonlySet<string>): void;
     };
     writer: { saveNow(): Promise<boolean>; lastDir: string | undefined };
+    review: { getChildren(n?: TreeNode): TreeNode[] };
+    inbox: { run(reason: string): Promise<unknown>; getChildren(n?: TreeNode): TreeNode[]; reviews(): unknown[] };
   };
 }
 const api = () => extension!.exports as unknown as Api;
@@ -142,6 +147,13 @@ const cases: Case[] = [
     },
   },
   {
+    name: 'no pull request is open: the Review view is hidden and the Reviews view shows only local data',
+    fn: async () => {
+      assert.strictEqual(api().session.pr, undefined);
+      assert.deepStrictEqual(api().ui!.review.getChildren(), [], 'the Review tree must be empty without a PR');
+    },
+  },
+  {
     name: 'prwalker_loadPR lists the changed files of the fixture',
     fn: async () => {
       const text = await invoke('prwalker_loadPR', { head: 'feature', base: 'main' });
@@ -151,13 +163,31 @@ const cases: Case[] = [
     },
   },
   {
-    name: 'v1.2 commands are registered and the old ones are gone',
+    name: 'a PR without a walk: the Review view appears with About, Walk with Copilot and Files',
+    fn: async () => {
+      await waitFor(() => !!api().session.pr);
+      assert.strictEqual(api().session.tour, undefined);
+      const rows = api().ui!.review.getChildren().map((n) => n.type);
+      assert.deepStrictEqual(rows.slice(0, 3), ['about', 'walkWith', 'files']);
+      assert.ok(!rows.includes('submit'), 'a git range is not a GitHub PR: no Submit row');
+      const files = api().ui!.review.getChildren({ type: 'files' });
+      assert.ok(files.length >= 2, 'the Files group lists the changed files');
+    },
+  },
+  {
+    name: 'v1.3 commands are registered and the old ones are gone',
     fn: async () => {
       const all = new Set(await vscode.commands.getCommands(true));
-      for (const c of ['prwalker.finish', 'prwalker.closeReview', 'prwalker.openReview', 'prwalker.replayReview', 'prwalker.searchReviews', 'prwalker.deleteReview', 'prwalker.addNote']) {
+      for (const c of [
+        'prwalker.finish', 'prwalker.closeReview', 'prwalker.replayReview', 'prwalker.deleteReview', 'prwalker.addNote',
+        'prwalker.find', 'prwalker.openPullRequest', 'prwalker.walkWithCopilot', 'prwalker.changesSince', 'prwalker.reviewPR',
+        'prwalker.connectGitHub', 'prwalker.disconnectGitHub', 'prwalker.refreshReviews', 'prwalker.submitReview',
+        'prwalker.postReply', 'prwalker.resolveThread', 'prwalker.unresolveThread', 'prwalker.draftReply', 'prwalker.markAllRead',
+        'prwalker.cleanArchive', 'prwalker.openAbout', 'prwalker.openThread', 'prwalker.openOnGitHub',
+      ]) {
         assert.ok(all.has(c), `command ${c} not registered`);
       }
-      for (const c of ['prwalker.endTour', 'prwalker.exportReview', 'prwalker.exportRecord', 'prwalker.submitReply']) {
+      for (const c of ['prwalker.endTour', 'prwalker.exportReview', 'prwalker.exportRecord', 'prwalker.submitReply', 'prwalker.openReview', 'prwalker.searchReviews']) {
         assert.ok(!all.has(c), `command ${c} should be gone`);
       }
     },
@@ -278,6 +308,21 @@ const cases: Case[] = [
     },
   },
   {
+    name: 'a posted note is drawn once: hidden when its GitHub thread is shown, labelled Posted when it is not',
+    fn: async () => {
+      const note = api().session.notes[0];
+      const comments = api().ui!.comments;
+      assert.ok(api().ui!.review.getChildren().some((n) => n.type === 'notes'), 'an unposted note is listed under My comments');
+      api().session.setPosted(note.id, { commentId: 4242, url: 'https://github.com/o/r/pull/1#discussion_r4242' });
+      await waitFor(() => comments.noteThreadFor(note.id)?.label === 'Your comment · Posted');
+      await waitFor(() => !api().ui!.review.getChildren().some((n) => n.type === 'notes'));
+      comments.setPostedHidden(new Set([note.id])); // what the GitHub controller does when it matched the thread
+      assert.strictEqual(comments.noteThreadFor(note.id), undefined, 'the local thread must not be rendered next to the GitHub one');
+      comments.setPostedHidden(new Set());
+      await waitFor(() => !!comments.noteThreadFor(note.id));
+    },
+  },
+  {
     name: 'prwalker.modify with a text argument gives verdict modified',
     fn: async () => {
       await vscode.commands.executeCommand('prwalker.modify', 'greet', 'My own wording of the finding.');
@@ -305,6 +350,19 @@ const cases: Case[] = [
       const base = path.join(root, '.pr');
       const found = () => fs.existsSync(base) && fs.readdirSync(base).some((d) => fs.existsSync(path.join(base, d, 'review.json')));
       await waitFor(found);
+    },
+  },
+  {
+    name: 'not connected to GitHub: Reviews lists the saved review and offers Connect to GitHub…',
+    fn: async () => {
+      const inbox = api().ui!.inbox;
+      await inbox.run('manual'); // no network: not connected, so only local reviews are merged
+      assert.ok(inbox.reviews().length > 0, 'the saved review is listed');
+      const groups = inbox.getChildren();
+      assert.deepStrictEqual(groups.map((g) => g.group), ['needsReview', 'mine']);
+      const needs = inbox.getChildren(groups[0]);
+      assert.ok(needs.some((n) => n.type === 'connect'), 'Needs my review has the Connect to GitHub… row');
+      assert.ok(inbox.getChildren(groups[1]).some((n) => n.type === 'item'), 'My reviews lists the saved review');
     },
   },
   {
