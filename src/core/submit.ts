@@ -1,8 +1,10 @@
 // Pure helpers for submitting a review to GitHub (DD-21, FR-62, QR-11).
 // No vscode import, no network: the transport lives in host/github.ts.
-import type { Anchor, ReviewRecord, Step } from './types';
+import type { PostableItem } from './conversation';
+import type { Anchor, ReviewEvent, ReviewRecord, Step } from './types';
 
-export type ReviewEvent = 'COMMENT' | 'REQUEST_CHANGES' | 'APPROVE';
+export type { ReviewEvent } from './types';
+export type { PostableItem } from './conversation';
 
 export interface ReviewComment {
   path: string;
@@ -25,6 +27,8 @@ export interface ReviewPayload {
   event: ReviewEvent;
   body: string;
   comments: ReviewComment[];
+  /** v1.3: parallel to `comments` (same order): which step or note each one is. Never sent to GitHub. */
+  items: PostableItem[];
   moved: MovedItem[];
   counts: {
     comments: number;
@@ -63,7 +67,7 @@ function slugFromPath(rawPath: string): { owner: string; repo: string } | undefi
   return { owner, repo };
 }
 
-function parseSlugUnsafe(input: string): RemoteSlug | undefined {
+function parseSlugUnsafe(input: string, githubHost?: string): RemoteSlug | undefined {
   const url = input.trim();
   if (!url || /\s/.test(url)) return undefined;
 
@@ -85,17 +89,19 @@ function parseSlugUnsafe(input: string): RemoteSlug | undefined {
 
   const slug = slugFromPath(path);
   if (!slug) return undefined;
-  return { host: GITHUB_HOSTS.has(host) ? 'github' : 'other', ...slug };
+  const extra = githubHost?.trim().toLowerCase();
+  return { host: GITHUB_HOSTS.has(host) || (!!extra && host === extra) ? 'github' : 'other', ...slug };
 }
 
 /**
  * Reads owner and repo from a git remote URL. Accepts https (with or without user info), ssh and
  * scp-style URLs, with or without ".git" and a trailing slash. Host matching is case-insensitive.
- * Returns undefined for anything else. Never throws.
+ * Returns undefined for anything else. Never throws. `githubHost` (v1.3, GitHub Enterprise Server) is one more host
+ * that counts as GitHub.
  */
-export function parseRemoteSlug(url: string): RemoteSlug | undefined {
+export function parseRemoteSlug(url: string, githubHost?: string): RemoteSlug | undefined {
   try {
-    return parseSlugUnsafe(url);
+    return parseSlugUnsafe(url, githubHost);
   } catch {
     return undefined;
   }
@@ -149,11 +155,12 @@ export function buildReviewPayload(
   opts: { event: ReviewEvent; lineInDiff: (path: string, side: 'base' | 'head', line: number) => boolean },
 ): ReviewPayload {
   const comments: ReviewComment[] = [];
+  const items: PostableItem[] = [];
   const moved: MovedItem[] = [];
   const counts = { comments: 0, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0 };
   let findings = 0;
 
-  const place = (anchor: Anchor | undefined, title: string, body: string): void => {
+  const place = (id: string, anchor: Anchor | undefined, title: string, body: string): void => {
     if (!anchor) {
       moved.push({ title, file: '', line: 0, body });
       return;
@@ -173,12 +180,15 @@ export function buildReviewPayload(
         side: ghSide,
         body,
       });
+      items.push({ id, path: anchor.file, line: anchor.endLine, side: ghSide, body });
       return;
     }
     comments.push({ path: anchor.file, line: anchor.line, side: ghSide, body });
+    items.push({ id, path: anchor.file, line: anchor.line, side: ghSide, body });
   };
 
-  for (const step of rec.tour.steps) {
+  for (const step of rec.tour?.steps ?? []) {
+    if (step.posted) continue; // already on GitHub (DD-38)
     if (step.kind === 'question') {
       if (step.verdict !== 'withdrawn') counts.questions++;
       continue;
@@ -194,30 +204,32 @@ export function buildReviewPayload(
     }
     if (step.verdict !== 'accepted' && step.verdict !== 'modified') continue; // withdrawn
     findings++;
-    place(step.anchor, step.title, findingBody(step));
+    place(step.id, step.anchor, step.title, findingBody(step));
   }
 
   for (const note of rec.notes) {
+    if (note.posted) continue;
     counts.notes++;
     const body = note.body.trim();
-    place(note.anchor, noteTitle(body), body);
+    place(note.id, note.anchor, noteTitle(body), body);
   }
 
   counts.comments = comments.length;
   counts.moved = moved.length;
 
-  const paragraphs = [`PRWalker review of ${rec.tour.title}: ${findings} findings, ${rec.notes.length} notes.`];
+  const paragraphs = [`PRWalker review of ${rec.tour?.title || rec.pr.title || rec.pr.id}: ${findings} findings, ${counts.notes} notes.`];
   if (moved.length > 0) {
     const lines = moved.map((m) => `- \`${m.file}:${m.line}\` — ${m.title}`);
     paragraphs.push(['Comments outside the diff:', ...lines].join('\n'));
   }
-  const designChange = rec.tour.setting.designChange.trim();
+  const designChange = (rec.tour?.setting.designChange ?? '').trim();
   if (designChange) paragraphs.push(`Design change: ${designChange.slice(0, 300)}`);
 
   return {
     event: opts.event,
     body: paragraphs.join('\n\n'),
     comments,
+    items,
     moved,
     counts,
   };

@@ -1,9 +1,11 @@
 import { assertSafeRef } from './git';
 import type { Host, LoadPrInput, PrSpec } from './types';
 
-export function detectHost(remoteUrl: string): Host {
+/** `githubHost` (v1.3): the configured GitHub Enterprise Server host, also treated as GitHub. */
+export function detectHost(remoteUrl: string, githubHost?: string): Host {
   const host = parseRemoteUrl(remoteUrl)?.hostname.toLowerCase() ?? remoteUrl.toLowerCase();
   if (host === 'github.com' || host === 'www.github.com') return 'github';
+  if (githubHost && host === githubHost.toLowerCase()) return 'github';
   if (host.includes('gitlab')) return 'gitlab';
   return 'git';
 }
@@ -22,6 +24,8 @@ export interface ParseOpts {
   hostSetting: 'auto' | Host;
   remotes: { name: string; url: string }[];
   defaultRemote: string;
+  /** v1.3: GitHub Enterprise Server host (prwalker.github.server) that counts as GitHub for `auto` and PR URLs. */
+  githubHost?: string;
 }
 
 const HELP = "Pass a PR number ('42', '#42', '!42' for GitLab), a PR/MR URL, or head (and optional base) refs.";
@@ -80,7 +84,7 @@ function resolveHost(opts: ParseOpts, remote: string): Host {
   let host: Host | "auto" = opts.hostSetting;
   if (host === 'auto') {
     const r = opts.remotes.find((x) => x.name === remote) ?? opts.remotes[0];
-    host = r ? detectHost(r.url) : 'git';
+    host = r ? detectHost(r.url, opts.githubHost) : 'git';
     if (host === 'git') {
       throw new Error(
         `Cannot tell whether remote '${remote}' is GitHub or GitLab — use a PR URL, '!42' for GitLab, or set 'prwalker.host' to github or gitlab.`,

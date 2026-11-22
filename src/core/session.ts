@@ -1,8 +1,8 @@
-import { isReviewRecord, newRecordId } from './record';
+import { isReviewRecord, newRecordId, submissionsOf } from './record';
 import { settingMarkdown } from './render';
 import type {
-  Anchor, AwaitResult, ReviewStatus, CheckItem, Disposable, EditOp, HumanEvent, ISession, Note, PrInfo, RejectReason, ReviewRecord,
-  SessionChange, Setting, Step, StepInput, Tour, TourInput, Verdict, VerdictDelta,
+  Anchor, AwaitResult, ReviewStatus, CheckItem, Disposable, EditOp, HumanEvent, ISession, Note, Posted, PrInfo, RejectReason, ReplyDraft,
+  ReviewRecord, SessionChange, Setting, Step, StepInput, Submission, ThreadEventComment, Tour, TourInput, Verdict, VerdictDelta,
 } from './types';
 
 type Token = Parameters<ISession['awaitHuman']>[1];
@@ -29,9 +29,15 @@ interface Persisted {
   openAtFinish?: number;
   replayOf?: string;
   submitted?: Submitted;
+  submissions?: Submission[];
+  drafts?: ReplyDraft[];
+  basedOn?: ReviewRecord['basedOn'];
 }
 
 const CHECK_TEXT_MAX = 400;
+const ASSESSMENT_WORDS = 30;
+const GH = 'gh:';
+const bareThreadId = (id: string): string => (id.startsWith(GH) ? id.slice(GH.length) : id);
 const CHECKED: Verdict[] = ['accepted', 'modified', 'rejected', 'skipped'];
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -55,7 +61,9 @@ export class Session implements ISession {
 
   private noteList: Note[] = [];
   private noteSeq = 0; // highest note number ever used; ids are never reused (R5)
-  private submitted: Submitted | undefined;
+  private submissionList: Submission[] = [];
+  private draftList: ReplyDraft[] = [];
+  private basedOnValue: ReviewRecord['basedOn'];
   private recordCreatedAt: string | undefined;
   private completedAt: string | undefined;
   private finishedComplete = false; // the reviewer finished it as completed, possibly with open findings (DD-32)
@@ -103,8 +111,12 @@ export class Session implements ISession {
 
   // ------------------------------------------------------------ lifecycle
 
+  /** DD-35: the same PR at the same head keeps the tour, notes, drafts and record; another PR or head starts over. */
   setPr(pr: PrInfo): void {
-    if (this.pr && this.pr.id !== pr.id) this.resetRecord();
+    if (this.pr && (this.pr.id !== pr.id || this.pr.headSha !== pr.headSha)) {
+      this.resetRecord();
+      if (this.tour) this.resetTour();
+    }
     if (this.tour && this.tour.prId !== pr.id) this.resetTour();
     this.pr = pr;
     this.emit({ kind: 'pr' });
@@ -113,7 +125,9 @@ export class Session implements ISession {
   private resetRecord(): void {
     this.noteList = [];
     this.noteSeq = 0;
-    this.submitted = undefined;
+    this.submissionList = [];
+    this.draftList = [];
+    this.basedOnValue = undefined;
     this.recordId = undefined;
     this.recordCreatedAt = undefined;
     this.replayOf = undefined;
@@ -162,6 +176,7 @@ export class Session implements ISession {
         sections[i].stepIds.push(id);
       }
     });
+    const hadTour = this.tour !== undefined;
     this.resetTourKeepWaiter();
     this.touch();
     this.tour = {
@@ -174,11 +189,11 @@ export class Session implements ISession {
       steps,
       createdAt: this.iso(),
     };
-    this.recordId = newRecordId(this.now());
-    this.recordCreatedAt = this.iso();
+    // A record that exists only because of notes or drafts is kept; a replaced tour starts a new record (v1.2).
+    if (hadTour) { this.recordId = undefined; this.submissionList = []; }
     this.replayOf = undefined;
-    this.submitted = undefined;
     this.currentStepId = 'overview';
+    this.ensureReview();
     this.emit({ kind: 'tour' });
     return this.tour;
   }
@@ -366,6 +381,7 @@ export class Session implements ISession {
   addNote(anchor: Anchor, body: string): Note {
     this.touch();
     const at = this.iso();
+    this.ensureReview();
     const note: Note = { id: this.freshNoteId(), anchor: { ...anchor }, body, createdAt: at, thread: [] };
     this.noteList.push(note);
     this.enqueue({ type: 'note', noteId: note.id, text: body, anchor: note.anchor, at });
@@ -449,7 +465,7 @@ export class Session implements ISession {
       if (this.openCount > 0) this.openAtFinish = this.openCount;
     }
     // A retry after a failed save (the review stays open) must not queue a second 'cancelled'.
-    if (!this.tourDoneFired && !this.events.some((e) => e.type === 'cancelled')) {
+    if ((this.tour || this.waiter) && !this.tourDoneFired && !this.events.some((e) => e.type === 'cancelled')) {
       this.enqueue({ type: 'cancelled', at: this.iso() });
       this.emit({ kind: 'waiting' });
     }
@@ -460,7 +476,8 @@ export class Session implements ISession {
     return this.tourDoneFired || this.finishedComplete ? 'completed' : 'open';
   }
 
-  reply(targetId: string, body: string): boolean {
+  reply(targetId: string, body: string, assessment?: string): boolean {
+    if (targetId.startsWith(GH)) return this.setDraft(targetId, body, assessment);
     const step = this.getStep(targetId);
     if (step) {
       step.thread.push({ author: 'llm', body, at: this.iso() });
@@ -472,6 +489,103 @@ export class Session implements ISession {
     note.thread.push({ author: 'llm', body, at: this.iso() });
     this.emit({ kind: 'notes' });
     return true;
+  }
+
+  // ------------------------------------------------------------ v1.3: review record, drafts, submissions (DD-35, DD-38, DD-39)
+
+  get hasReview(): boolean {
+    return this.recordId !== undefined;
+  }
+
+  get drafts(): readonly ReplyDraft[] {
+    return this.draftList;
+  }
+
+  get submissions(): readonly Submission[] {
+    return this.submissionList;
+  }
+
+  get basedOn(): ReviewRecord['basedOn'] {
+    return this.basedOnValue;
+  }
+
+  ensureReview(): void {
+    if (this.recordId) return;
+    this.recordId = newRecordId(this.now());
+    this.recordCreatedAt = this.iso();
+    this.emit({ kind: 'review' });
+  }
+
+  setBasedOn(basedOn: ReviewRecord['basedOn']): void {
+    this.ensureReview();
+    this.basedOnValue = basedOn ? { ...basedOn } : undefined;
+    this.emit({ kind: 'review' });
+  }
+
+  requestThreadDraft(ev: { threadId: string; path: string; line?: number; comments: ThreadEventComment[] }): void {
+    if (!this.pr) return;
+    this.touch();
+    const threadId = ev.threadId.startsWith(GH) ? ev.threadId : `${GH}${ev.threadId}`;
+    const e: HumanEvent = { type: 'thread', threadId, path: ev.path, comments: ev.comments.map((c) => ({ ...c })), at: this.iso() };
+    if (ev.line !== undefined) e.line = ev.line;
+    this.dropEvents((x) => x.type === 'thread' && x.threadId === threadId);
+    this.enqueue(e);
+    this.emit({ kind: 'waiting' });
+  }
+
+  /** Creates or replaces the draft of a thread; the LLM never posts (DD-39). */
+  private setDraft(targetId: string, body: string, assessment?: string): boolean {
+    const text = body.trim();
+    const threadId = bareThreadId(targetId);
+    if (!this.pr || !text || !threadId) return false;
+    this.ensureReview();
+    const draft: ReplyDraft = { threadId, body: text, at: this.iso() };
+    const words = (assessment ?? '').trim().split(/\s+/).filter(Boolean);
+    if (words.length > 0) draft.assessment = words.slice(0, ASSESSMENT_WORDS).join(' ');
+    const i = this.draftList.findIndex((d) => d.threadId === threadId);
+    if (i >= 0) this.draftList[i] = draft; else this.draftList.push(draft);
+    this.emit({ kind: 'drafts' });
+    return true;
+  }
+
+  updateDraft(threadId: string, body: string): boolean {
+    const id = bareThreadId(threadId);
+    const d = this.draftList.find((x) => x.threadId === id);
+    const text = body.trim();
+    if (!d || !text) return false;
+    d.body = text;
+    d.at = this.iso();
+    this.emit({ kind: 'drafts' });
+    return true;
+  }
+
+  removeDraft(threadId: string): ReplyDraft | undefined {
+    const id = bareThreadId(threadId);
+    const i = this.draftList.findIndex((x) => x.threadId === id);
+    if (i < 0) return undefined;
+    const [d] = this.draftList.splice(i, 1);
+    this.emit({ kind: 'drafts' });
+    return d;
+  }
+
+  setPosted(itemId: string, posted: Posted): void {
+    const item: { posted?: Posted } | undefined = this.getStep(itemId) ?? this.noteList.find((n) => n.id === itemId);
+    if (!item) return;
+    this.ensureReview();
+    item.posted = { ...posted };
+    this.emit({ kind: 'review' });
+  }
+
+  addSubmission(sub: Submission): void {
+    this.ensureReview();
+    this.submissionList.push({ ...sub });
+    this.finishedComplete = true;
+    this.completedAt ??= this.iso();
+    this.emit({ kind: 'review' });
+  }
+
+  markSubmitted(info: Submitted): void {
+    if (info) this.addSubmission({ event: info.event, url: info.url, at: info.at });
   }
 
   // ------------------------------------------------------------ completion
@@ -565,7 +679,7 @@ export class Session implements ISession {
 
   awaitHuman(waitMs: number, token?: Token): Promise<AwaitResult> {
     this.releaseWaiter('cancelled');
-    if (!this.tour) return Promise.resolve(this.empty('noTour'));
+    if (!this.pr && !this.tour) return Promise.resolve(this.empty('noTour'));
     if (this.events.length > 0 || waitMs <= 0) return Promise.resolve(this.snapshot());
     if (token?.isCancellationRequested) return Promise.resolve(this.empty('cancelled'));
     return new Promise<AwaitResult>((resolve) => {
@@ -598,43 +712,46 @@ export class Session implements ISession {
 
   toRecord(now?: Date): ReviewRecord {
     if (!this.pr) throw new Error('No PR is loaded, so there is nothing to record. Load a PR first.');
-    if (!this.tour) throw new Error('No review tour is running, so there is nothing to record. Start a tour first.');
-    if (!this.recordId) this.recordId = newRecordId(this.now());
+    if (!this.recordId) { this.recordId = newRecordId(this.now()); this.recordCreatedAt ??= this.iso(); }
     const updatedAt = (now ?? this.now()).toISOString();
     const rec: ReviewRecord = {
-      v: 3,
+      v: 4,
       recordId: this.recordId,
-      createdAt: this.recordCreatedAt ?? this.tour.createdAt,
+      createdAt: this.recordCreatedAt ?? this.tour?.createdAt ?? this.iso(),
       updatedAt,
       status: this.status,
       pr: this.pr,
-      tour: this.tour,
       notes: this.noteList,
     };
+    if (this.tour) rec.tour = this.tour;
     if (this.completedAt) rec.completedAt = this.completedAt;
     if (this.openAtFinish) rec.openAtFinish = this.openAtFinish;
     if (this.currentStepId) rec.cursor = this.currentStepId;
     if (this.replayOf) rec.parentId = this.replayOf;
-    if (this.submitted) rec.submitted = this.submitted;
+    if (this.submissionList.length > 0) rec.submissions = this.submissionList;
+    if (this.draftList.length > 0) rec.drafts = this.draftList;
+    if (this.basedOnValue) rec.basedOn = this.basedOnValue;
     return clone(rec);
   }
 
   loadRecord(rec: ReviewRecord, mode: 'resume' | 'replay'): void {
     if (!isReviewRecord(rec)) throw new Error('This review record is damaged or incomplete, so it cannot be loaded.');
     const data = clone(rec); // validated first: a bad record leaves the session untouched
-    for (const s of data.tour.steps) if (!Array.isArray(s.thread)) s.thread = [];
+    for (const s of data.tour?.steps ?? []) if (!Array.isArray(s.thread)) s.thread = [];
     if (Array.isArray(data.notes)) for (const n of data.notes) if (!Array.isArray(n.thread)) n.thread = [];
     this.releaseWaiter('cancelled');
     this.pr = data.pr;
-    this.tour = migrateTour(data.tour);
+    this.tour = data.tour ? migrateTour(data.tour) : undefined;
     this.noteList = Array.isArray(data.notes) ? data.notes : [];
     this.noteSeq = this.maxNoteNumber();
-    this.submitted = data.submitted;
+    this.submissionList = submissionsOf(data);
+    this.draftList = Array.isArray(data.drafts) ? data.drafts : [];
+    this.basedOnValue = data.basedOn;
     this.events = [];
     this.reported.clear();
     this.doneSections.clear();
     this.tourDoneFired = false;
-    this.currentStepId = 'overview';
+    this.currentStepId = this.tour ? 'overview' : undefined;
     // Both modes keep the record: replay only moves the cursor back to the overview (DD-32).
     this.recordId = data.recordId;
     this.recordCreatedAt = data.createdAt;
@@ -650,11 +767,7 @@ export class Session implements ISession {
     this.emit({ kind: 'pr' });
     this.emit({ kind: 'tour' });
     this.emit({ kind: 'notes' });
-  }
-
-  markSubmitted(info: Submitted): void {
-    this.submitted = info ? { ...info } : undefined;
-    this.emit({ kind: 'pr' });
+    this.emit({ kind: 'drafts' });
   }
 
   // ------------------------------------------------------------ persistence
@@ -677,7 +790,9 @@ export class Session implements ISession {
       finishedComplete: this.finishedComplete,
       openAtFinish: this.openAtFinish,
       replayOf: this.replayOf,
-      submitted: this.submitted,
+      submissions: this.submissionList,
+      drafts: this.draftList,
+      basedOn: this.basedOnValue,
     };
     return JSON.parse(JSON.stringify(data));
   }
@@ -702,8 +817,11 @@ export class Session implements ISession {
     this.completedAt = typeof d.completedAt === 'string' ? d.completedAt : undefined;
     this.finishedComplete = d.finishedComplete === true;
     this.openAtFinish = typeof d.openAtFinish === 'number' ? d.openAtFinish : undefined;
-    this.submitted = d.submitted;
-    if (this.tour && !this.recordId) this.recordId = newRecordId(this.now());
+    this.submissionList = submissionsOf({ submitted: d.submitted, submissions: d.submissions });
+    this.draftList = Array.isArray(d.drafts) ? d.drafts : [];
+    this.basedOnValue = d.basedOn;
+    const hasContent = this.tour || this.noteList.length > 0 || this.draftList.length > 0 || this.submissionList.length > 0 || this.basedOnValue;
+    if (hasContent && !this.recordId) this.recordId = newRecordId(this.now());
     this.emit({ kind: 'pr' });
     this.emit({ kind: 'tour' });
     this.emit({ kind: 'notes' });

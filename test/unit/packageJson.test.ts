@@ -1,4 +1,4 @@
-// Manifest guards (v1.2 hardening): the when-clauses in package.json decide which menu items
+// Manifest guards (v1.2 hardening, extended for v1.3): the when-clauses in package.json decide which menu items
 // appear and on which tree items. A wrong clause shows a command on the wrong item or hides it
 // everywhere, and nothing else in the test suite would notice.
 import { describe, it, expect } from 'vitest';
@@ -14,6 +14,10 @@ interface Manifest {
   contributes: {
     commands: { command: string }[];
     menus: Record<string, MenuEntry[]>;
+    views: Record<string, { id: string; when?: string }[]>;
+    viewsWelcome: { view: string; when?: string }[];
+    configuration: { properties: Record<string, { default?: unknown; minimum?: number }> };
+    colors: { id: string }[];
   };
 }
 
@@ -42,6 +46,21 @@ const INTERNAL = [
   'prwalker.replayReview',
   'prwalker.deleteReview',
   'prwalker.refreshReviews',
+  // v1.3: reached from tree rows, thread buttons and links
+  'prwalker.openPullRequest',
+  'prwalker.openAbout',
+  'prwalker.openThread',
+  'prwalker.postReply',
+  'prwalker.resolveThread',
+  'prwalker.unresolveThread',
+  'prwalker.draftReply',
+  'prwalker.postDraft',
+  'prwalker.editDraft',
+  'prwalker.saveDraftEdit',
+  'prwalker.cancelDraftEdit',
+  'prwalker.discardDraft',
+  'prwalker.markAllRead',
+  'prwalker.cleanArchive',
 ];
 
 // Commands a reviewer may run from the Command Palette or a keybinding.
@@ -63,24 +82,31 @@ const PUBLIC = [
   'prwalker.setGitLabToken',
   'prwalker.finish',
   'prwalker.closeReview',
-  'prwalker.openReview',
   'prwalker.openReport',
   'prwalker.revealReview',
-  'prwalker.searchReviews',
+  // v1.3
+  'prwalker.find',
+  'prwalker.walkWithCopilot',
+  'prwalker.changesSince',
+  'prwalker.connectGitHub',
+  'prwalker.disconnectGitHub',
+  'prwalker.openOnGitHub',
 ];
 
-/** Evaluates the viewItem clause of a when-clause against one contextValue. Null when there is none. */
+/** Evaluates every viewItem clause of a when-clause (all must hold) against one contextValue. Null when there is none. */
 function viewItemMatches(when: string, value: string): boolean | null {
-  const clause = when
+  const clauses = when
     .split('&&')
     .map((s) => s.trim())
-    .find((s) => s.startsWith('viewItem'));
-  if (clause === undefined) return null;
-  const re = clause.match(/^viewItem\s*=~\s*\/(.+)\/([a-z]*)$/);
-  if (re) return new RegExp(re[1], re[2]).test(value);
-  const eq = clause.match(/^viewItem\s*==\s*(\S+)$/);
-  if (eq) return eq[1] === value;
-  throw new Error(`unsupported viewItem clause: ${clause}`);
+    .filter((s) => s.startsWith('viewItem'));
+  if (!clauses.length) return null;
+  return clauses.every((clause) => {
+    const re = clause.match(/^viewItem\s*=~\s*\/(.+)\/([a-z]*)$/);
+    if (re) return new RegExp(re[1], re[2]).test(value);
+    const eq = clause.match(/^viewItem\s*==\s*(\S+)$/);
+    if (eq) return eq[1] === value;
+    throw new Error(`unsupported viewItem clause: ${clause}`);
+  });
 }
 
 describe('package.json: Reviews tree menus', () => {
@@ -92,18 +118,117 @@ describe('package.json: Reviews tree menus', () => {
     expect(itemEntries.length).toBeGreaterThan(0);
   });
 
-  it('never matches the reviewGroup contextValue', () => {
+  it('never matches group, connect, error or empty rows, except Clean Archive on the archive group', () => {
     for (const e of itemEntries) {
-      expect(viewItemMatches(e.when ?? '', 'reviewGroup'), e.command).toBe(false);
+      const when = e.when ?? '';
+      if (e.command === 'prwalker.cleanArchive') {
+        expect(viewItemMatches(when, 'archiveGroup'), e.command).toBe(true);
+        expect(viewItemMatches(when, 'inboxGroup'), e.command).toBe(false);
+        continue;
+      }
+      for (const row of ['inboxGroup', 'archiveGroup', 'connect', 'error', 'empty']) {
+        expect(viewItemMatches(when, row), `${e.command} on ${row}`).toBe(false);
+      }
     }
   });
 
-  it('matches review or review-legacy in every entry', () => {
-    for (const e of itemEntries) {
+  it('matches an item row in every other entry', () => {
+    for (const e of itemEntries.filter((x) => x.command !== 'prwalker.cleanArchive')) {
       const when = e.when ?? '';
-      const hits = viewItemMatches(when, 'review') === true || viewItemMatches(when, 'review-legacy') === true;
-      expect(hits, `${e.command}: ${when}`).toBe(true);
+      expect(viewItemMatches(when, 'item pr local new'), `${e.command}: ${when}`).toBe(true);
     }
+  });
+
+  it('shows review-only actions on items with a local review, GitHub actions on PRs', () => {
+    const on = (command: string, value: string) =>
+      itemEntries.filter((e) => e.command === command).every((e) => viewItemMatches(e.when ?? '', value) === true);
+    for (const cmd of ['prwalker.openReport', 'prwalker.revealReview', 'prwalker.deleteReview', 'prwalker.replayReview']) {
+      expect(on(cmd, 'item pr local'), cmd).toBe(true);
+      expect(on(cmd, 'item pr'), cmd).toBe(false);
+    }
+    expect(on('prwalker.openOnGitHub', 'item pr'), 'openOnGitHub').toBe(true);
+    expect(on('prwalker.openOnGitHub', 'item branch local'), 'openOnGitHub on a branch').toBe(false);
+    expect(on('prwalker.markAllRead', 'item pr new'), 'markAllRead').toBe(true);
+    expect(on('prwalker.markAllRead', 'item pr'), 'markAllRead without news').toBe(false);
+  });
+});
+
+describe('package.json: Review tree menus', () => {
+  const entries = (menus['view/item/context'] ?? []).filter((e) => (e.when ?? '').includes('view == prwalker.review '));
+
+  it('offers Resolve on open threads and Unresolve on resolved ones, never on other rows', () => {
+    const resolve = entries.find((e) => e.command === 'prwalker.resolveThread')!;
+    const unresolve = entries.find((e) => e.command === 'prwalker.unresolveThread')!;
+    expect(new RegExp('\\bopen\\b').test('thread open')).toBe(true);
+    expect(resolve.when).toMatch(/viewItem =~ \/\\bthread\\b\/ && viewItem =~ \/\\bopen\\b\//);
+    expect(unresolve.when).toMatch(/\\bresolved\\b/);
+    for (const row of ['about', 'file', 'note', 'walk', 'conversation', 'convGroup', 'submit']) {
+      expect(viewItemMatches(resolve.when ?? '', row), `resolve on ${row}`).toBe(false);
+    }
+  });
+
+  it('puts Mark all read inline on a Conversation with new replies only', () => {
+    const e = entries.find((x) => x.command === 'prwalker.markAllRead')!;
+    expect(e.group).toBe('inline@1');
+    expect(viewItemMatches(e.when ?? '', 'conversation new')).toBe(true);
+    expect(viewItemMatches(e.when ?? '', 'conversation')).toBe(false);
+  });
+});
+
+describe('package.json: views, settings and colours (v1.3)', () => {
+  const contributes = manifest.contributes;
+
+  it('has exactly two views: Review (only with a PR) first, then Reviews', () => {
+    const views = contributes.views.prwalker;
+    expect(views.map((v) => v.id)).toEqual(['prwalker.review', 'prwalker.reviews']);
+    expect(views[0].when).toBe('prwalker.hasPr');
+    expect(views[1].when).toBeUndefined();
+  });
+
+  it('shows the welcome text of Reviews only while not connected', () => {
+    const w = contributes.viewsWelcome.filter((x) => x.view === 'prwalker.reviews');
+    expect(w.length).toBeGreaterThan(0);
+    for (const x of w) expect(x.when).toContain('prwalker.github.connected');
+  });
+
+  it('has the GitHub settings and no submitEvent', () => {
+    const p = contributes.configuration.properties;
+    expect(p['prwalker.github.server']?.default).toBe('https://github.com');
+    expect(p['prwalker.github.refreshMinutes']?.default).toBe(5);
+    expect(p['prwalker.github.refreshMinutes']?.minimum).toBe(0);
+    expect(p['prwalker.github.notifyBadge']?.default).toBe(true);
+    expect(p['prwalker.submitEvent']).toBeUndefined();
+  });
+
+  it('defines the new theme colours', () => {
+    const ids = contributes.colors.map((c) => c.id);
+    expect(ids).toContain('prwalker.attentionForeground');
+    expect(ids).toContain('prwalker.threadAccent');
+  });
+
+  it('gives every view menu entry a view that exists', () => {
+    const ids = new Set(contributes.views.prwalker.map((v) => v.id));
+    for (const list of [menus['view/title'] ?? [], menus['view/item/context'] ?? []]) {
+      for (const e of list) {
+        const m = /view == (\S+)/.exec(e.when ?? '');
+        if (m) expect(ids.has(m[1]), `${e.command}: ${e.when}`).toBe(true);
+      }
+    }
+  });
+
+  it('has no command twice in one view title (one home per action)', () => {
+    for (const view of ['prwalker.review', 'prwalker.reviews']) {
+      const cmds = (menus['view/title'] ?? []).filter((e) => (e.when ?? '').startsWith(`view == ${view}`)).map((e) => e.command);
+      expect(new Set(cmds).size, view).toBe(cmds.length);
+    }
+  });
+
+  it('no longer has the v1.2 views or commands', () => {
+    const all = JSON.stringify(manifest.contributes);
+    expect(all).not.toContain('prwalker.tour');
+    expect(all).not.toContain('prwalker.changes"');
+    expect(commands).not.toContain('prwalker.openReview');
+    expect(commands).not.toContain('prwalker.searchReviews');
   });
 });
 
@@ -148,16 +273,20 @@ describe('package.json: menu references', () => {
   });
 });
 
-describe('package.json: Close Review and Finish Review use prwalker.hasTour', () => {
+describe('package.json: Close and Finish Review are available while a PR is open', () => {
   const titleEntries = menus['view/title'] ?? [];
   for (const cmd of ['prwalker.finish', 'prwalker.closeReview']) {
-    it(`${cmd} view/title entries mention prwalker.hasTour`, () => {
+    it(`${cmd} view/title entries are in the Review view and not tied to a walk`, () => {
       const entries = titleEntries.filter((e) => e.command === cmd);
       expect(entries.length, `${cmd} must appear in view/title`).toBeGreaterThan(0);
       for (const e of entries) {
-        expect(e.when, cmd).toContain('prwalker.hasTour');
+        expect(e.when, cmd).toContain('view == prwalker.review');
         expect(e.when, cmd).not.toContain('prwalker.active');
       }
+    });
+    it(`${cmd} is in the palette while a PR is open`, () => {
+      const p = (menus.commandPalette ?? []).find((e) => e.command === cmd);
+      expect(p?.when).toBe('prwalker.hasPr');
     });
   }
 });

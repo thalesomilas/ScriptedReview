@@ -30,6 +30,7 @@ function stubFetch(reply: Reply, calls: Call[] = []): typeof fetch {
 const payload: ReviewPayload = {
   event: 'COMMENT',
   body: 'PRWalker review of Cache layer: 1 findings, 0 notes.',
+  items: [],
   comments: [{ path: 'src/a.ts', line: 10, side: 'RIGHT', body: 'Fix it' }],
   moved: [],
   counts: { comments: 1, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0 },

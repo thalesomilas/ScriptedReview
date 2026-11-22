@@ -35,7 +35,7 @@ function record(steps: Step[], notes: Note[] = []): ReviewRecord {
     steps,
     createdAt: NOW,
   };
-  return { v: 3, status: 'open', recordId: 'r1', createdAt: NOW, updatedAt: NOW, pr, tour, notes };
+  return { v: 4, status: 'open', recordId: 'r1', createdAt: NOW, updatedAt: NOW, pr, tour, notes };
 }
 
 // Lines of the diff: head and base sides, per file.

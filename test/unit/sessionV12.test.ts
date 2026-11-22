@@ -33,7 +33,7 @@ describe('completion and records (FR-93, FR-94)', () => {
     expect(s.complete).toBe(true);
     expect(seen.filter((c) => c.kind === 'completed')).toHaveLength(1);
     const rec = s.toRecord(NOW);
-    expect(rec).toMatchObject({ v: 3, status: 'completed', completedAt: NOW.toISOString(), cursor: 's3' });
+    expect(rec).toMatchObject({ v: 4, status: 'completed', completedAt: NOW.toISOString(), cursor: 's3' });
     s.setVerdict('s1', 'skipped');
     expect(seen.filter((c) => c.kind === 'completed')).toHaveLength(1);
   });

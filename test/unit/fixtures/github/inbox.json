@@ -1,0 +1,66 @@
+{
+  "viewer": { "login": "me" },
+  "requested": {
+    "nodes": [
+      {
+        "number": 57, "title": "Add retry to sync", "url": "https://github.com/acme/widgets/pull/57", "isDraft": false,
+        "state": "OPEN", "headRefOid": "57aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "baseRefName": "main", "headRefName": "carol/retry",
+        "updatedAt": "2026-11-22T09:00:00Z", "mergedAt": null, "closedAt": null, "additions": 40, "deletions": 3,
+        "author": { "login": "carol" },
+        "repository": { "owner": { "login": "acme" }, "name": "widgets" },
+        "latestReviews": { "nodes": [] },
+        "reviewThreads": { "totalCount": 0, "nodes": [] }
+      },
+      {
+        "number": 61, "title": "Bump dependencies", "url": "https://github.com/acme/widgets/pull/61", "isDraft": true,
+        "state": "OPEN", "headRefOid": "61bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "baseRefName": "main", "headRefName": "bot/bump",
+        "updatedAt": "2026-11-21T09:00:00Z", "additions": 5, "deletions": 5,
+        "author": { "login": "dependabot" },
+        "repository": { "owner": { "login": "acme" }, "name": "widgets" },
+        "latestReviews": { "nodes": [ { "author": { "login": "me" }, "state": "COMMENTED", "submittedAt": "2026-11-18T09:00:00Z", "commit": { "oid": "61oldoldoldoldoldoldoldoldoldoldoldoldold" } } ] },
+        "reviewThreads": { "totalCount": 0, "nodes": [] }
+      },
+      { "garbage": true },
+      null
+    ]
+  },
+  "reviewed": {
+    "nodes": [
+      {
+        "number": 42, "title": "Fix token refresh", "url": "https://github.com/acme/widgets/pull/42", "isDraft": false,
+        "state": "OPEN", "headRefOid": "42cccccccccccccccccccccccccccccccccccccc", "baseRefName": "main", "headRefName": "alice/token",
+        "updatedAt": "2026-11-22T08:00:00Z", "additions": 120, "deletions": 14,
+        "author": { "login": "alice" },
+        "repository": { "owner": { "login": "acme" }, "name": "widgets" },
+        "latestReviews": { "nodes": [
+          { "author": { "login": "someone" }, "state": "APPROVED", "submittedAt": "2026-11-20T09:00:00Z", "commit": { "oid": "x" } },
+          { "author": { "login": "Me" }, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-19T09:00:00Z", "commit": { "oid": "1a2b3c4dddddddddddddddddddddddddddddddd" } }
+        ] },
+        "reviewThreads": { "totalCount": 2, "nodes": [
+          { "id": "T1", "isResolved": false, "isOutdated": false, "path": "src/session.ts", "line": 88,
+            "first": { "nodes": [ { "viewerDidAuthor": true } ] },
+            "recent": { "nodes": [
+              { "author": { "login": "me" }, "createdAt": "2026-11-19T09:00:00Z", "viewerDidAuthor": true },
+              { "author": { "login": "alice" }, "createdAt": "2026-11-22T07:00:00Z", "viewerDidAuthor": false } ] } },
+          { "id": "T2", "isResolved": true, "isOutdated": true, "path": "src/sync.ts", "line": null,
+            "first": { "nodes": [ { "viewerDidAuthor": false } ] },
+            "recent": { "nodes": [ { "author": null, "createdAt": "2026-11-19T10:00:00Z", "viewerDidAuthor": false } ] } }
+        ] }
+      },
+      {
+        "number": 57, "title": "Add retry to sync", "url": "https://github.com/acme/widgets/pull/57", "isDraft": false,
+        "state": "OPEN", "headRefOid": "57aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "baseRefName": "main", "headRefName": "carol/retry",
+        "updatedAt": "2026-11-22T09:00:00Z", "additions": 40, "deletions": 3,
+        "author": { "login": "carol" },
+        "repository": { "owner": { "login": "acme" }, "name": "widgets" },
+        "latestReviews": { "nodes": [] }, "reviewThreads": { "totalCount": 0, "nodes": [] }
+      }
+    ]
+  },
+  "r0": {
+    "p30": { "state": "MERGED", "mergedAt": "2026-11-18T12:00:00Z", "closedAt": "2026-11-18T12:00:00Z", "headRefOid": "30dddddddddddddddddddddddddddddddddddddd" },
+    "p42": { "state": "OPEN", "mergedAt": null, "closedAt": null, "headRefOid": "42cccccccccccccccccccccccccccccccccccccc" },
+    "p31": null
+  },
+  "rateLimit": { "remaining": 4990, "limit": 5000, "resetAt": "2026-11-22T11:00:00Z" }
+}

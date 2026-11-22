@@ -4,7 +4,13 @@ import { DOC_SCHEME, GIT_SCHEME, parseGitUri } from './uris';
 import { overviewMarkdown } from '../core/render';
 import { exportMarkdown } from '../core/format';
 
-export function registerContentProviders(deps: ExtensionDeps): void {
+/** Pages that need the views: the About page (prwalker-doc:/pr.md) and the page of an outdated GitHub thread. Set by ui/index.ts. */
+export interface DocHooks {
+  prPage(): string;
+  threadPage(id: string): string | undefined;
+}
+
+export function registerContentProviders(deps: ExtensionDeps, hooks: DocHooks): { refreshPrPage(): void } {
   const { session, log, context } = deps;
   const docChange = new vscode.EventEmitter<vscode.Uri>();
 
@@ -24,8 +30,15 @@ export function registerContentProviders(deps: ExtensionDeps): void {
   const docProvider: vscode.TextDocumentContentProvider = {
     onDidChange: docChange.event,
     provideTextDocumentContent(uri) {
+      try {
+        if (uri.path === '/pr.md') return session.pr ? hooks.prPage() : '_No pull request is open._';
+        if (uri.path === '/thread.md') return hooks.threadPage(new URLSearchParams(uri.query).get('id') ?? '') ?? '_This thread is no longer there._';
+      } catch (e) {
+        log.warn(`doc render failed: ${String(e)}`);
+        return '_Could not render._';
+      }
       const tour = session.tour;
-      if (!tour) return '_No tour loaded._';
+      if (!tour) return '_No walk is loaded._';
       try {
         if (uri.path === '/export.md' && session.pr) return exportMarkdown(session.pr, tour, session.notes);
         return overviewMarkdown(session.pr, tour);
@@ -36,6 +49,7 @@ export function registerContentProviders(deps: ExtensionDeps): void {
     },
   };
   const sub = session.onDidChange((c) => {
+    if (c.kind === 'pr' || c.kind === 'review' || c.kind === 'cleared') docChange.fire(vscode.Uri.from({ scheme: DOC_SCHEME, path: '/pr.md' }));
     if (c.kind === 'tour' || c.kind === 'step' || c.kind === 'cleared') {
       docChange.fire(vscode.Uri.from({ scheme: DOC_SCHEME, path: '/overview.md' }));
       docChange.fire(vscode.Uri.from({ scheme: DOC_SCHEME, path: '/export.md' }));
@@ -46,4 +60,5 @@ export function registerContentProviders(deps: ExtensionDeps): void {
     vscode.workspace.registerTextDocumentContentProvider(DOC_SCHEME, docProvider),
     docChange, { dispose: () => sub.dispose() },
   );
+  return { refreshPrPage: () => docChange.fire(vscode.Uri.from({ scheme: DOC_SCHEME, path: '/pr.md' })) };
 }

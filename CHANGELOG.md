@@ -2,6 +2,39 @@
 
 All notable changes to PRWalker are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## 1.3.0 — 2026-11-22
+
+Review manager: the PRs waiting for your review, any PR by number, GitHub threads in the editor, and an archive. Requirements FR-100 to FR-114 and QR-15 to QR-19; design DD-34 to DD-43.
+
+### Added
+
+- **Reviews is an inbox** (FR-100, DD-37): *Needs my review*, *My reviews* and *Archive*. Each PR appears once. The inbox refreshes on activation, when the view is shown, every `prwalker.github.refreshMinutes` while VS Code has focus, and after your GitHub actions. Errors show as one row, not as a pop-up.
+- **Review view** for the open PR: About, Walk (optional), Files, My comments, Conversation and Submit to GitHub… (FR-114, DD-36).
+- **Find…** opens any PR by number, URL or text, including PRs not assigned to you, and finds saved reviews (FR-101, DD-35).
+- **Review without a walk** (FR-102, DD-35). The walk with Copilot is optional.
+- **Submit with an outcome:** Approve, Request changes or Comment, with the suggested outcome first. Standalone comments are a Comment review (FR-103, DD-38).
+- **Posted comments are shown once**, as their GitHub thread (FR-104, DD-38).
+- **New-reply flag:** a count badge, a label and the activity bar badge. No pop-ups. Opening a PR alone does not clear it (FR-106, DD-37).
+- **GitHub threads on the diff:** Reply on GitHub… (Post Reply), Resolve and Unresolve (FR-107, DD-39).
+- **Draft reply with Copilot** (FR-108, DD-39). The draft is never posted by PRWalker or by Copilot.
+- **Changes since your review** (FR-110, DD-42).
+- **Archive** of merged and closed reviews, and **Clean Archive…** after one confirmation. Reviews changed in the last 24 hours are kept (FR-111, DD-41).
+- **GitHub connection** (FR-113, DD-40): Connect to GitHub… signs in with the VS Code account (recommended) or with a personal access token, which is checked before it is saved to SecretStorage. Disconnect removes it.
+- **GitHub Enterprise Server** through `prwalker.github.server` (FR-112, DD-40).
+- Settings `prwalker.github.server`, `prwalker.github.refreshMinutes` (default 5, `0` turns the timer off) and `prwalker.github.notifyBadge` (default `true`).
+- Record v4: a review may have no walk, and records keep posted comments, submissions, reply drafts and the review a change set is based on. v2 and v3 records open and are upgraded.
+
+### Changed
+
+- The outcome is chosen when you submit, so `prwalker.submitEvent` is removed (DD-38).
+- The side bar has two views. Tour and PRWalker Changes fold into the Review view. *Search Reviews…* and *Open a Saved Review…* merge into Find… (DD-36).
+- Refresh pauses until the GitHub rate limit resets when fewer than 10% of requests are left (DD-37).
+
+### Security
+
+- GitHub tokens are never written to records, reports, settings or the output channel. The token is sent only to the configured server's API (QR-15, DD-40).
+- PRWalker never posts a reply, a resolve or a review on its own. Copilot can only draft (QR-19).
+
 ## Unreleased
 
 ### v1.2

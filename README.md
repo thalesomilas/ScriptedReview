@@ -14,6 +14,7 @@ PRWalker is a lightweight VS Code extension. An LLM (Copilot agent mode, with an
 - **Saved in your repository.** Each review is saved in a `.pr` folder. Reopen it later and continue where you stopped. PRWalker never commits it.
 - **Copilot when you ask.** Opening or resuming a review does not call Copilot. Copilot is contacted only when you click **Ask Copilot**, **Answer** or **Check with Copilot**.
 - **Check and submit.** Ask Copilot to check your verdicts. Submit the accepted and modified findings and your comments as one GitHub review, after a preview and a confirmation.
+- **Review manager (v1.3).** See the PRs waiting for your review, open any PR, and review it with or without a Copilot walk. Submit with Approve, Request changes or Comment, and answer GitHub replies in the editor.
 - **Feedback loop.** Your verdicts flow back to the agent, which drops the kinds of findings you keep rejecting and answers your questions in the thread.
 - **Strict by design.** The agent's tour must fit hard caps (for example, 10 issues and 100 words per body). Invalid tours are rejected with instructive errors, so noise stays out of your view.
 - **Read-only.** PRWalker never touches your working tree, index or current branch.
@@ -109,6 +110,70 @@ Reviews made with v1.1 are listed as older storage. Opening one moves it into `.
 - If findings are still open, PRWalker shows a dialog that says how many are open. Click **Finish Anyway** to complete the review; the open findings are listed in the report. Click **Close for Now** to keep it in progress. Click **Show Open Finding** to go to the first one.
 - Leaving the walkthrough, by any of these ways, always saves the review and clears the Tour view. Nothing is left half-ended.
 
+## Review manager (v1.3)
+
+PRWalker can now manage your review work on GitHub, not only one review. It stays small: general PR work (checkout, merge, CI, labels) is left to the GitHub Pull Requests extension.
+
+### The two views
+
+The PRWalker side bar has two views. The **Review** view shows the open PR (it appears only while a PR is open). The **Reviews** view is the inbox, and it is always shown:
+
+```
+PRWALKER
+▾ REVIEW   #42 · Fix token refresh                 [Finish] [Close] [...]
+    ▾ Walk                        3/6 judged · 1 open
+    ▾ Conversation (5)            2 new
+▾ REVIEWS                         @login           [Find...] [Refresh]
+  ▾ Needs my review (2)
+      #57 Add retry to sync                 carol · 3h
+  ▾ My reviews (3)
+      #42 Fix token refresh   ②      changes requested · 2 new commits
+  ▸ Archive (7)                                              [Clean Archive...]
+```
+
+- **Needs my review:** PRs where a review is requested from you (or one of your teams).
+- **My reviews:** open PRs you reviewed, with your state and any new commits since your review.
+- **Archive:** merged or closed PRs that you reviewed. It is hidden while empty. **Clean Archive…** deletes those reviews after one confirmation. Reviews you changed in the last 24 hours are kept.
+- **Find…** takes a PR number, a URL or text. It finds PRs of the repositories open in the workspace, including PRs not assigned to you. Saved reviews are found there too.
+- The badge `②` on a PR is the number of its threads with a new reply (`9+` above nine). The activity bar badge counts the review requests and the PRs with new replies. Nothing pops up.
+
+Open a PR by clicking it. In the **Review** view, **Submit to GitHub…** posts your review. Its **Conversation** group lists the GitHub threads of the PR. Unresolved threads come first, and new replies are marked.
+
+### Connect to GitHub
+
+Run **PRWalker: Connect to GitHub…**, or click **Connect to GitHub…** in the Needs my review group of the Reviews view. Choose one:
+
+- **Sign in with VS Code (recommended).** PRWalker uses your GitHub account in VS Code, with the `repo` scope. You can revoke the account from VS Code's Accounts menu. PRWalker stores no token for it.
+- **Use a personal access token.** Paste a token. A classic token needs the `repo` scope. A fine-grained token needs **Pull requests** (read and write) and **Metadata** (read). PRWalker checks the token with GitHub before it saves it to VS Code's SecretStorage.
+- **Disconnect** removes the saved token and stops using the account in PRWalker. Connect again to sign in.
+
+For **GitHub Enterprise Server**, set `prwalker.github.server` to your server's address, such as `https://ghe.example.com`. For the VS Code account, also set `github-enterprise.uri` to the same address. Connect says which setting is missing. Without a connection, the Reviews view shows your local reviews and the Connect link.
+
+### Submitting and replies
+
+- **Submit to GitHub…** asks for the outcome: Approve, Request changes or Comment. The suggested outcome is listed first: Request changes when an accepted blocker or major finding is posted, Approve when nothing is posted and no finding is open, and Comment otherwise. "Reject" is Request changes, because GitHub has no reject review. A Comment review posts standalone comments.
+- After a submission, each comment is shown once: as its GitHub thread. A comment that PRWalker cannot match keeps its local thread, labelled "Posted".
+- In a GitHub thread, **Reply on GitHub…** (with **Post Reply**), **Resolve** and **Unresolve** work on the diff. To accept or close a reply, resolve the thread. To reject it, write why and post the reply.
+- **Draft reply with Copilot** asks Copilot for a reply to the thread. The draft is labelled "Draft by Copilot — not posted", and you post it, edit it or discard it. Copilot never posts.
+- **Changes since your review** appears when the PR has new commits since your newest review. It reviews only the new commits. After a force push it shows the full PR and says so.
+
+### What is sent to GitHub, and when
+
+- **Inbox:** one request per refresh. A refresh happens on activation, when the Reviews view is shown, every `prwalker.github.refreshMinutes` (5 by default) while VS Code has focus, when VS Code regains focus after that interval, and two seconds after one of your GitHub actions.
+- **An open PR:** one request for its conversation, and one for each action you take (Post Reply, Resolve, Submit).
+- **When GitHub's rate limit is nearly used up** (under 10% left), automatic refresh pauses until the limit resets, and the view says until when. **Refresh** still works.
+- **Nothing else.** Links in PR descriptions and comments are shown, never opened. Avatars are not loaded.
+- **Tokens** are kept in VS Code's SecretStorage or in your VS Code account. They are not written to settings, reviews or reports.
+- **Seen state** (the time you last saw each thread, for the new-reply flag) is kept on this machine only, in VS Code's global state. It is not written to `.pr`, so teammates' reviews are not changed.
+
+### New settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `prwalker.github.server` | `https://github.com` | The GitHub server. Set your GitHub Enterprise Server address for a company server. |
+| `prwalker.github.refreshMinutes` | `5` | How often the inbox refreshes while VS Code has focus (minimum 1). `0` turns the timer off. Refresh and the other triggers still work. |
+| `prwalker.github.notifyBadge` | `true` | Show the attention count on the PRWalker activity bar icon. `false` hides it. |
+
 ## Tools (for the agent)
 
 | Tool | Purpose |
@@ -150,13 +215,16 @@ Views: **PRWalker** (the scenario: sections and steps), **PRWalker Changes** (ch
 | `prwalker.awaitTimeoutSeconds` | `300` | Default wait of `prwalker_awaitHuman` (10 to 1800). |
 | `prwalker.maxIdleMinutes` | `15` | After this long without any PRWalker action, Copilot is told to stop waiting. Copilot waits again when you click **Ask Copilot**. `0` = wait forever. |
 | `prwalker.reviewFolder` | `.pr` | Folder in the repository where reviews are saved. |
-| `prwalker.submitEvent` | `COMMENT` | Review event used by **Submit Review…**: `COMMENT`, `REQUEST_CHANGES` or `APPROVE`. You can change it in the picker. |
+| `prwalker.submitEvent` | removed in v1.3 | The outcome (Approve, Request changes or Comment) is chosen when you submit. |
 | `prwalker.diffContextLines` | `3` | Context lines around changes in `getDiff` (0 to 20). |
 | `prwalker.limits.maxSteps` | `20` | Maximum steps in a tour. |
 | `prwalker.limits.maxIssues` | `10` | Maximum issue steps. |
 | `prwalker.limits.maxQuestions` | `3` | Maximum question steps. |
 | `prwalker.limits.maxBodyWords` | `100` | Maximum words in a step body. |
 | `prwalker.limits.maxContextWords` | `60` | Maximum words in a context step body. |
+| `prwalker.github.server` | `https://github.com` | GitHub server for the review manager (v1.3). Set it for GitHub Enterprise Server. |
+| `prwalker.github.refreshMinutes` | `5` | Inbox refresh interval while focused (v1.3). `0` turns the timer off. |
+| `prwalker.github.notifyBadge` | `true` | Attention count on the activity bar icon (v1.3). |
 
 ## Setup (development)
 
@@ -166,7 +234,7 @@ Requirements: git on the PATH (or `git.path`), and a VS Code 1.100 or newer buil
 # Git Bash on Windows: put the portable node/npm on PATH
 source scripts/env.sh
 
-npm run build            # bundle to dist/extension.js (fails if over 200 KB)
+npm run build            # bundle to dist/extension.js (fails if over 256 KB)
 npm run typecheck        # tsc --noEmit, strict
 npm test                 # vitest unit tests for src/core
 npm run test:integration # bundles the smoke test and runs it in VS Code with a fixture repo
@@ -180,18 +248,18 @@ The integration test uses the cached VS Code in `.vscode-test/`, or the executab
 
 ## Privacy and safety
 
-- **No telemetry.** The extension makes no network calls of its own, except git fetch and the optional PR/MR metadata request to GitHub or GitLab.
+- **No telemetry.** The extension makes no network calls of its own, except git fetch, the optional PR/MR metadata request to GitHub or GitLab, and the GitHub requests listed under "What is sent to GitHub, and when".
 - **Copilot only on request.** PRWalker sends nothing to Copilot until you ask for it with a button.
 - **Read-only.** Fetched refs live under `refs/prwalker/*`. The working tree, index and current branch are never changed. Content is read with `git show` at pinned SHAs.
 - **Reviews stay local.** Reviews are written to `.pr` in your repository. They hold no absolute paths. PRWalker does not commit them.
 - **No shell.** Git runs through `execFile` with argument arrays. LLM-supplied refs and paths are validated (no leading `-`, no `..`, no absolute paths, no shell metacharacters), and `--` is used before paths.
-- **Tokens** (GitLab) are stored in VS Code SecretStorage, not in settings or the repo.
+- **Tokens** (GitHub and GitLab) are stored in VS Code SecretStorage, or in your VS Code account. They are never written to settings, reviews or reports.
 - **Markdown** in comments is trusted only for the PRWalker commands that its buttons use.
 - **Workspace trust.** PRWalker runs git in the workspace, so it is not supported in untrusted workspaces.
 
 ## Status
 
-v1.2 (unreleased). See `CHANGELOG.md`. Out of scope for v1: an MCP server, applying suggestions, and learning across PRs. The requirements, design and architecture documents are `requirements.md`, `dd.md` and `arch42.md`. Traceability is in `docs/traceability.md`. A checklist for trying it with a real Copilot model is in `docs/manual-test.md`.
+v1.3 (unreleased). See `CHANGELOG.md`. Out of scope for v1: an MCP server, applying suggestions, and learning across PRs. The requirements, design and architecture documents are `requirements.md`, `dd.md` and `arch42.md`. Traceability is in `docs/traceability.md`. A checklist for trying it with a real Copilot model is in `docs/manual-test.md`.
 
 ## Troubleshooting (Windows)
 

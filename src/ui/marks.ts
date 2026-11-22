@@ -51,6 +51,9 @@ const label = (text: string, color: string, italic: boolean): vscode.DecorationO
 export class LineMarks implements vscode.Disposable {
   private readonly types = new Map<MarkKind, KindTypes>();
   private readonly noteType = otherType('prwalker.noteAccent');
+  /** v1.3: GitHub threads (DD-36). */
+  private readonly threadType = otherType('prwalker.threadAccent');
+  private threadSource: ((uri: vscode.Uri) => vscode.Range[]) | undefined;
   private readonly disposables: Array<{ dispose(): void }> = [];
   private timer: NodeJS.Timeout | undefined;
 
@@ -68,7 +71,11 @@ export class LineMarks implements vscode.Disposable {
     for (const d of this.disposables) d.dispose();
     for (const t of this.types.values()) { t.current.dispose(); t.other.dispose(); }
     this.noteType.dispose();
+    this.threadType.dispose();
   }
+
+  /** The GitHub controller tells which lines of a document carry a GitHub thread. */
+  setThreadSource(source: (uri: vscode.Uri) => vscode.Range[]): void { this.threadSource = source; }
 
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
@@ -120,6 +127,7 @@ export class LineMarks implements vscode.Disposable {
       editor.setDecorations(t.other, other[k]);
     }
     editor.setDecorations(this.noteType, notes);
+    editor.setDecorations(this.threadType, (this.threadSource?.(editor.document.uri) ?? []).map((range) => ({ range })));
   }
 
   private name(step: Step): string {

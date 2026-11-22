@@ -124,6 +124,77 @@ Use a scratch copy of the sample project, so that the read-only and locked-file 
 - [ ] Ask the agent to put `[x](command:prwalker.accept)` in a finding's body (or edit a step file so that the body contains it). The text shows as plain `x` and clicking it does nothing: no finding is accepted.
 - [ ] Click the open review in the **Reviews** view while a draft comment is open. The draft stays and the current step is shown (no reload).
 
+## v1.3 review manager
+
+Use a test repository on GitHub that you can comment on, with two open PRs: one that requests a review from you, and one that you did not open yourself. Use a second account or a team member for the replies. Keep the output channel (**Output → PRWalker**) open.
+
+### Connection
+
+- [ ] Run **PRWalker: Connect to GitHub…** and pick **Sign in with VS Code**. Approve the account. A message says "Connected to GitHub as @your-login". The Reviews view title shows `@your-login`.
+- [ ] Pick **Disconnect**. A message says "Disconnected from GitHub". The inbox shows the Connect to GitHub… row. VS Code's Accounts menu still lists the session (expected).
+- [ ] Connect again with **Use a personal access token…**. Paste a wrong token: an error says GitHub did not accept it, and nothing is saved. Paste a good token: the login is shown.
+- [ ] Search your settings and the `.pr` folder for the token text. It is not there (it is in SecretStorage).
+- [ ] Set `prwalker.github.server` to a GitHub Enterprise Server address, if you have one. Connect with the account: the detail says which setting to set (`github-enterprise.uri`). The token route still works. Set the server back to `https://github.com` afterwards.
+
+### Inbox
+
+- [ ] Reviews: **Needs my review** lists the PR that requests your review, with `author · age` in the description.
+- [ ] **My reviews** lists a PR you reviewed, with your state and "N new commits" after a new push.
+- [ ] **Archive** is hidden while it has no items.
+- [ ] Set `prwalker.github.refreshMinutes` to `0`. Refresh still works from the title button.
+
+### Badge and new replies
+
+- [ ] The other account replies to one of your comment threads. Within the refresh time (or click **Refresh**), the PR shows a `②` badge, the label is coloured, and the activity bar badge counts it. No pop-up appears.
+- [ ] Open the PR. The flag stays until you open the thread in **Conversation**. Then it is cleared.
+- [ ] Set `prwalker.github.notifyBadge` to `false`. The activity bar badge disappears; the inbox badges stay.
+
+### Find and open
+
+- [ ] Click **Find…** and enter the number of the PR that does not request your review. It opens in the **Review** view.
+- [ ] Enter the URL of a PR in another repository. It shows **Open on GitHub** only.
+- [ ] While a PR is open, the **Review** view is shown above the **Reviews** view. Close the PR (Close): the Review view disappears.
+
+### Review without a walk
+
+- [ ] Open a PR and add one comment on a changed line with **Add my comment**. No Copilot chat opens, and the Review view shows **My comments (1)**.
+- [ ] Click **Submit to GitHub…** and pick **Comment**. The preview lists the comment. Confirm once. GitHub shows one review with the comment.
+- [ ] On a PR with no walk, **Finish Review** completes at once, with no dialog.
+
+### Submit with each outcome
+
+- [ ] Submit with **Approve** on a PR with no comments: GitHub shows the review as approved.
+- [ ] Submit with **Request changes** after you accept a finding: the suggested outcome is listed first, marked "(suggested)". GitHub shows changes requested.
+- [ ] A second submission of the same review asks for confirmation and names the first one. It posts only the new items.
+
+### Posted comments are shown once
+
+- [ ] After a submission, the comment appears as a GitHub thread in the diff. The local thread for the same line is not shown. The walk step shows the posted icon, and clicking it opens the GitHub thread.
+- [ ] Make a comment that cannot be matched (edit it on GitHub before submitting, if needed). Its local thread stays, labelled "Posted", with a link.
+
+### Conversation
+
+- [ ] Click a GitHub thread in **Conversation**. The diff opens with the thread expanded.
+- [ ] **Post Reply** with text: the reply appears on GitHub. Nothing is posted before the click.
+- [ ] **Resolve** the thread: it moves to **Resolved**. **Unresolve** brings it back.
+- [ ] **Draft reply with Copilot**: Copilot (agent mode) writes a draft labelled "Draft by Copilot — not posted", with an optional assessment. Check GitHub: nothing has been posted. Click **Discard** on one draft and **Post** on another: only the second appears on GitHub.
+
+### Changes since my review
+
+- [ ] Push a new commit to the reviewed PR. Refresh. The PR's About page offers "Changes since your review @…" with the number of commits. Open it: the review covers only the new commits.
+- [ ] Force-push the PR branch. The offer says the history was rewritten and shows the full PR.
+
+### Archive and Clean Archive
+
+- [ ] Merge a PR that you reviewed. Refresh. It moves to **Archive** with "merged …" in the description.
+- [ ] Run **Clean Archive…**. The modal lists the reviews. Reviews you changed in the last 24 hours are kept. Confirm: their folders are removed from `.pr`, and `git for-each-ref refs/prwalker` no longer lists their refs.
+
+### GitHub Enterprise Server (if available)
+
+- [ ] With the server set and the same origin in `github-enterprise.uri`, the inbox lists the PRs of the server's repositories. A PR of github.com is not listed.
+
 ## What to record
+
+Add a line for each failed v1.3 box with the GitHub server (github.com or GHES) and the VS Code version.
 
 For each failed box, note the model used (for example GPT-4.1, Claude, or Gemini), what the agent did, and the PRWalker output channel log (**Output → PRWalker**). For the gutter "+" and the reply box on a note, record what VS Code showed.

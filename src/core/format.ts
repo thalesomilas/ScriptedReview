@@ -1,5 +1,6 @@
+import { submissionsOf } from './record';
 import type {
-  Anchor, AwaitResult, ChangedFile, FileDiff, FileStatus, HumanEvent, Note, PrInfo, ReviewRecord, Step, Tour, ValidationIssue, ValidationResult,
+  Anchor, AwaitResult, ChangedFile, FileDiff, FileStatus, HumanEvent, Note, Posted, PrInfo, ReviewEvent, ReviewRecord, Step, Tour, ValidationIssue, ValidationResult,
 } from './types';
 
 const STATUS_LETTER: Record<FileStatus, string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', copied: 'C', typechange: 'T' };
@@ -42,7 +43,15 @@ function fileLines(files: ChangedFile[]): string[] {
   return out;
 }
 
-export function formatPrSummary(pr: PrInfo, maxFiles = 300): string {
+export interface PrSummaryOptions {
+  /** The reviewer's unresolved GitHub threads, for a "changes since your review" round (DD-42). */
+  threads?: Array<{ id: string; path: string; line?: number; text: string }>;
+}
+
+const THREADS_SHOWN = 10;
+const THREAD_WORDS = 30;
+
+export function formatPrSummary(pr: PrInfo, maxFiles = 300, opts: PrSummaryOptions = {}): string {
   const add = pr.files.reduce((n, f) => n + Math.max(0, f.additions), 0);
   const del = pr.files.reduce((n, f) => n + Math.max(0, f.deletions), 0);
   const out: string[] = [];
@@ -70,6 +79,14 @@ export function formatPrSummary(pr: PrInfo, maxFiles = 300): string {
     out.push('paths: indented names are inside the directory line above; always pass FULL repo paths (prefix + dir + name) to tools.');
   }
   if (pr.files.length > maxFiles) out.push(`… ${pr.files.length - maxFiles} more files not listed`);
+  const threads = opts.threads ?? [];
+  if (threads.length > 0) {
+    out.push(`threads (${threads.length}, the reviewer's unresolved threads from the earlier review; check each against the new code, then suggest Resolve or a reply draft with prwalker_reply on its id):`);
+    for (const t of threads.slice(0, THREADS_SHOWN)) {
+      out.push(`- ${t.id} ${t.path}${t.line !== undefined ? `:${t.line}` : ''} — ${excerpt(t.text, THREAD_WORDS)}`);
+    }
+    if (threads.length > THREADS_SHOWN) out.push(`- … ${threads.length - THREADS_SHOWN} more`);
+  }
   out.push("next: prwalker_getDiff{file} for the files you need (binary files have no diff), then prwalker_startTour.");
   return out.join('\n');
 }
@@ -170,6 +187,10 @@ function eventLine(e: HumanEvent, tour?: Tour, notes: readonly Note[] = []): str
       return '- tourDone';
     case 'cancelled':
       return '- cancelled: the human ended the tour';
+    case 'thread': {
+      const head = `- thread ${e.threadId} ${e.path}${e.line !== undefined ? `:${e.line}` : ''}:`;
+      return [head, ...e.comments.map((c) => `  ${c.author}: ${c.body.replace(/\s+/g, ' ').trim()}`)].join('\n');
+    }
   }
 }
 
@@ -184,8 +205,9 @@ function nextAction(r: AwaitResult, opts: AwaitFormatOptions): string {
   const types = new Set(r.events.map((e) => e.type));
   if (r.event === 'noTour') return 'no tour is running — call prwalker_startTour (after prwalker_loadPR) to begin.';
   if (types.has('cancelled') || r.event === 'cancelled') return 'the human ended the tour (or another wait replaced this one) — stop unless asked to continue.';
-  if (types.has('tourDone')) return 'tour finished — summarize the accepted findings in 3-5 lines and stop; do not call more tools.';
+  if (types.has('tourDone') && !types.has('thread')) return 'tour finished — summarize the accepted findings in 3-5 lines and stop; do not call more tools.';
   const replies: string[] = [];
+  if (types.has('thread')) replies.push('for each thread, read the code at the PR head with your own tools, then call prwalker_reply{stepId: the thread id (gh:…), body, assessment?}; the reply becomes a draft the reviewer edits and posts, you never post');
   if (types.has('question')) replies.push('answer each question with prwalker_reply{stepId, body}');
   if (types.has('note')) replies.push('answer with prwalker_reply on the note id');
   if (types.has('check')) replies.push('answer each check item with prwalker_reply on its id, agreeing or explaining why not; you may update the scenario with prwalker_editTour');
@@ -219,9 +241,15 @@ function loc(s: Step): string {
   return s.anchor ? `\`${s.anchor.file}:${s.anchor.line}${s.anchor.endLine ? `-${s.anchor.endLine}` : ''}\`` : '';
 }
 
-function findingMd(s: Step): string[] {
+const EVENT_LABEL: Record<ReviewEvent, string> = { APPROVE: 'Approve', REQUEST_CHANGES: 'Request changes', COMMENT: 'Comment' };
+
+function postedLink(p: Posted | undefined): string {
+  return p ? ` — [posted](${p.url})` : '';
+}
+
+function findingMd(s: Step, showPosted = false): string[] {
   const badge = [s.severity, s.category, s.confidence].filter(Boolean).join(' · ');
-  const mod = s.verdict === 'modified' ? ' _(modified by reviewer)_' : '';
+  const mod = (s.verdict === 'modified' ? ' _(modified by reviewer)_' : '') + (showPosted ? postedLink(s.posted) : '');
   const out = [`- **${s.title}** ${loc(s)}${badge ? ` — ${badge}` : ''}${mod}`, `  ${stepText(s).replace(/\n/g, '\n  ')}`];
   if (s.why) out.push(`  Why: ${s.why}`);
   if (s.suggestion) out.push('  Suggestion:', '  ```', ...s.suggestion.split('\n').map((l) => `  ${l}`), '  ```');
@@ -258,7 +286,7 @@ function titleLine(s: Step): string {
  */
 export function reportMarkdown(rec: ReviewRecord, key?: string): string {
   const { pr, tour, notes } = rec;
-  const live = tour.steps.filter((s) => s.verdict !== 'withdrawn');
+  const live = (tour?.steps ?? []).filter((s) => s.verdict !== 'withdrawn');
   const issues = live.filter((s) => s.kind === 'issue');
   const judgeable = live.filter((s) => s.kind === 'issue' || s.kind === 'question');
   const accepted = issues.filter((s) => s.verdict === 'accepted');
@@ -270,20 +298,34 @@ export function reportMarkdown(rec: ReviewRecord, key?: string): string {
   const answered = live.filter((s) => s.kind === 'question' && s.answer !== undefined);
   const context = live.filter((s) => s.kind === 'context' || s.kind === 'skim');
   const read = context.filter((s) => s.visited).length;
+  const submissions = submissionsOf(rec);
 
-  const out: string[] = [`# Review: ${tour.title || pr.title || pr.id}`, ''];
+  const out: string[] = [`# Review: ${tour?.title || pr.title || pr.id}`, ''];
   out.push(`- PR: ${prFact(pr)}${pr.title ? ` — ${pr.title}` : ''}`);
   out.push(`- Commits: \`${pr.baseSha.slice(0, 7)}..${pr.headSha.slice(0, 7)}\``);
   if (key) out.push(`- Review key: \`${key}\``);
+  if (rec.basedOn) out.push(`- Changes since review \`@${rec.basedOn.headSha.slice(0, 7)}\``);
   out.push(`- Status: ${statusFact(rec)}`);
-  out.push(`- ${accepted.length} accepted · ${modified.length} modified · ${rejected.length} rejected · ${skipped.length} skipped · ${open.length} open · ${read}/${context.length} context steps read · ${notes.length} comments`, '');
+  if (tour) {
+    out.push(`- ${accepted.length} accepted · ${modified.length} modified · ${rejected.length} rejected · ${skipped.length} skipped · ${open.length} open · ${read}/${context.length} context steps read · ${notes.length} comments`, '');
+  } else {
+    out.push(`- ${notes.length} comments (no walk with Copilot)`, '');
+  }
 
-  const st = tour.setting;
-  out.push('## Setting', '', `- Domain: ${st.domain}`, `- Existing design: ${st.existingDesign}`, `- Design change: ${st.designChange}`, '');
+  if (submissions.length > 0) {
+    out.push(`## Submissions (${submissions.length})`, '');
+    for (const s of submissions) out.push(`- ${s.at.slice(0, 16).replace('T', ' ')} UTC · ${EVENT_LABEL[s.event]} · ${s.url}`);
+    out.push('');
+  }
 
-  out.push(`## Accepted and modified findings (${kept.length})`, '');
-  if (kept.length) for (const s of kept) out.push(...findingMd(s));
-  else out.push('None.');
+  if (tour) {
+    const st = tour.setting;
+    out.push('## Setting', '', `- Domain: ${st.domain}`, `- Existing design: ${st.existingDesign}`, `- Design change: ${st.designChange}`, '');
+
+    out.push(`## Accepted and modified findings (${kept.length})`, '');
+    if (kept.length) for (const s of kept) out.push(...findingMd(s, true));
+    else out.push('None.');
+  }
 
   const list = (title: string, steps: Step[]): void => {
     if (steps.length) out.push('', `## ${title} (${steps.length})`, '', ...steps.map(titleLine));
@@ -297,7 +339,7 @@ export function reportMarkdown(rec: ReviewRecord, key?: string): string {
   if (notes.length) {
     out.push('', `## Your comments (${notes.length})`, '');
     for (const n of notes) {
-      out.push(`- \`${anchorText(n.anchor)}\` ${n.body.trim().replace(/\n/g, '\n  ')}`);
+      out.push(`- \`${anchorText(n.anchor)}\` ${n.body.trim().replace(/\n/g, '\n  ')}${postedLink(n.posted)}`);
       for (const m of n.thread) out.push(`  - ${m.author === 'llm' ? 'Copilot' : 'You'}: ${m.body.trim().replace(/\n/g, '\n    ')}`);
     }
   }

@@ -31,11 +31,13 @@ const obj = (v: unknown): Record<string, unknown> | undefined =>
 /** Shape check for a parsed record. `expectedId` is the record id the file name gives. */
 function isRecord(value: unknown, expectedId: string): value is ReviewRecord {
   const r = obj(value);
-  if (!r || (r.v !== 2 && r.v !== 3) || r.recordId !== expectedId) return false;
+  if (!r || (r.v !== 2 && r.v !== 3 && r.v !== 4) || r.recordId !== expectedId) return false;
   const pr = obj(r.pr);
   if (!pr || typeof pr.baseSha !== 'string' || typeof pr.headSha !== 'string') return false;
-  const tour = obj(r.tour);
-  if (!tour || !Array.isArray(tour.steps)) return false;
+  if (r.tour !== undefined) {
+    const tour = obj(r.tour);
+    if (!tour || !Array.isArray(tour.steps)) return false;
+  }
   return Array.isArray(r.notes);
 }
 
@@ -118,7 +120,7 @@ export async function loadRecord(dir: string, recordId: string): Promise<ReviewR
 function summarise(rec: ReviewRecord, file: string): RecordSummary {
   let judged = 0;
   let total = 0;
-  for (const raw of rec.tour.steps) {
+  for (const raw of rec.tour?.steps ?? []) {
     const step = obj(raw);
     if (!step) continue;
     const isJudgeable = (step.kind === 'issue' || step.kind === 'question') && step.verdict !== 'withdrawn';
@@ -129,12 +131,12 @@ function summarise(rec: ReviewRecord, file: string): RecordSummary {
   }
   const summary: RecordSummary = {
     recordId: rec.recordId,
-    prId: typeof rec.tour.prId === 'string' ? rec.tour.prId : rec.pr.id,
-    title: typeof rec.tour.title === 'string' ? rec.tour.title : '',
+    prId: typeof rec.tour?.prId === 'string' ? rec.tour.prId : rec.pr.id,
+    title: typeof rec.tour?.title === 'string' ? rec.tour.title : '',
     updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
     judged,
     total,
-    submitted: !!rec.submitted,
+    submitted: !!rec.submitted || (rec.submissions?.length ?? 0) > 0,
     file,
   };
   if (rec.parentId !== undefined) summary.parentId = rec.parentId;
