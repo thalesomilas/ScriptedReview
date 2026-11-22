@@ -84,7 +84,7 @@ Review manager: the PRs waiting for your review, any PR by number, GitHub thread
 - Copilot is told about your questions and comments as soon as they are queued, and the Send to Copilot button shows when there is something to send.
 - **Close Review** and **Finish Review** work for a tour that is out of date with the PR.
 - The right-click menu on a Reviews group (such as "In progress") no longer offers Delete Review or the other review actions.
-- Text from Copilot cannot run a command: a link such as `[x](command:prwalker.accept)` shows as plain text.
+- Text from Copilot cannot run a command: a markdown link whose target is a `command:` URI shows as plain text.
 - Your draft comment stays open when Copilot edits the tour, and when you click the open review again.
 - Undo works after you delete a comment and add another one.
 - A damaged review file shows an error and the open review stays open.
