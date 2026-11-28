@@ -207,7 +207,7 @@ describe('buildReviewPayload', () => {
     const p = buildReviewPayload(fixture(), { event: 'COMMENT', lineInDiff });
     expect(p.comments.length).toBe(p.counts.comments);
     expect(p.moved.length).toBe(p.counts.moved);
-    expect(p.counts).toEqual({ comments: 6, moved: 2, skippedRejected: 1, skippedOpen: 2, questions: 1, notes: 3 });
+    expect(p.counts).toEqual({ comments: 6, moved: 2, skippedRejected: 1, skippedOpen: 2, questions: 1, notes: 3, findings: 0, skippedFindings: 0 });
     // every accepted or modified finding and every note ends up in exactly one of the two lists
     expect(p.comments.length + p.moved.length).toBe(5 + 3);
   });

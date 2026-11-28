@@ -1,0 +1,63 @@
+[
+  {
+    "filePath": "/repo/src/app.js",
+    "messages": [
+      {
+        "ruleId": "no-unused-vars",
+        "severity": 2,
+        "message": "'x' is defined but never used.",
+        "line": 4,
+        "column": 7,
+        "nodeType": "Identifier",
+        "messageId": "unusedVar",
+        "endLine": 4,
+        "endColumn": 8,
+        "fix": { "range": [52, 60], "text": "" }
+      },
+      {
+        "ruleId": "semi",
+        "severity": 1,
+        "message": "Missing semicolon.",
+        "line": 9,
+        "column": 20,
+        "endLine": 9,
+        "endColumn": 21,
+        "fix": { "range": [120, 121], "text": ";" }
+      }
+    ],
+    "errorCount": 1,
+    "fatalErrorCount": 0,
+    "warningCount": 1,
+    "fixableErrorCount": 1,
+    "fixableWarningCount": 1,
+    "source": null
+  },
+  {
+    "filePath": "/repo/src/broken.js",
+    "messages": [
+      {
+        "ruleId": null,
+        "fatal": true,
+        "severity": 2,
+        "message": "Parsing error: Unexpected token )",
+        "line": 2,
+        "column": 3
+      }
+    ],
+    "errorCount": 1,
+    "fatalErrorCount": 1,
+    "warningCount": 0,
+    "fixableErrorCount": 0,
+    "fixableWarningCount": 0,
+    "source": "const f = () => );\n"
+  },
+  {
+    "filePath": "/repo/src/clean.js",
+    "messages": [],
+    "errorCount": 0,
+    "fatalErrorCount": 0,
+    "warningCount": 0,
+    "fixableErrorCount": 0,
+    "fixableWarningCount": 0
+  }
+]

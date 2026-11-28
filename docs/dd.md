@@ -1,6 +1,6 @@
 # PRWalker — Design Decisions
 
-Format: context → decision → rationale → consequences. Status: accepted (2026-11-21; v1.3 entries DD-34 … DD-43 on 2026-11-22) unless noted.
+Format: context → decision → rationale → consequences. Status: accepted (2026-11-21; v1.3 entries DD-34 … DD-44 and v1.4 entries DD-45 … DD-54 on 2026-11-22) unless noted.
 
 ## DD-00 Inputs to the design discussion
 
@@ -702,7 +702,150 @@ The record `Stock-validation-and-reporting-review.json` from the first sample re
 - **Rejected:** a second, lazily loaded bundle for the GitHub code. esbuild has no code splitting for CommonJS, so it would need a hand-written loader and a second build output to save about 8 KB.
 - **Rationale:** Parsing an extra 56 KB costs about a millisecond. The goal behind QR-01 is a light extension (no dependencies, fast activation), and that still holds. A budget with room to grow avoids trimming useful code for a number.
 
-## DD-15 Out of scope (v1.3)
+## DD-45 v1.4 feasibility: static analysis next to the walk
+
+- **Context:** The reviewer asked for static analyzers and linters for C, C++, Rust, Java, Python, TypeScript, JavaScript and Dart in PRWalker. Analyzers already find much of what an LLM finds. They also bring rule ids, documentation and fixes. Their findings should cover only the PR's code, show as separate comments (an analyzer and Copilot may comment on the same line), be accepted, rejected or modified like any finding, and be visible to Copilot. The feature must not make the package heavy or the UI noisy.
+- **Research (Haiku, 2026-11-22):**
+
+  | Finding | Source | Design impact |
+  |---|---|---|
+  | ruff (`--output-format sarif`, `--stdin-filename`), Biome (`--reporter=sarif`), Checkstyle (`-f sarif`), bandit, Semgrep (`--sarif`) and SpotBugs emit SARIF 2.1.0; ESLint emits JSON (`-f json`) and lints stdin (`--stdin --stdin-filename`) | docs.astral.sh/ruff, biomejs.dev/reference/cli, checkstyle.org/cmdline.html, docs.semgrep.dev/cli-reference, eslint.org | One SARIF parser covers most tools; a few small native parsers cover the rest |
+  | clang-tidy needs `compile_commands.json` (`-p`); clippy and Error Prone run inside the build; Dart needs `pub get`; SpotBugs needs bytecode | clang.llvm.org/extra/clang-tidy, pmd.github.io, error-prone README | The project's own environment is needed; analysis of a bare file copy is not reliable |
+  | ESLint flat config is JavaScript; cargo runs `build.rs` and proc macros; Checkstyle custom modules are Java classes | eslint, cargo, checkstyle docs | Some tools execute code of the analyzed repository: consent and human-only runs (DD-48) |
+  | Exit codes differ: ruff 1 = findings, 2 = error; ESLint 1 = findings, 2 = error; PMD 4 = violations; Checkstyle exit = error count | tool docs | A run is judged by its parsed output, not by its exit code alone (DD-47) |
+  | Check-run annotations: `GET /repos/{o}/{r}/commits/{sha}/check-runs`, then `GET …/check-runs/{id}/annotations` (path, start_line, end_line, annotation_level, title, message). Problem matchers in Actions create them | docs.github.com/rest/checks/runs, actions/toolkit problem-matchers.md | Linters that already run in CI can be read with no local install |
+  | Code scanning: `GET /repos/{o}/{r}/code-scanning/alerts?pr=N` (rule.id, rule.severity, rule.help_uri, tool.name, most_recent_instance.location); 403 when Advanced Security is off; classic scope `security_events` | docs.github.com/rest/code-scanning | Optional source; a 403 or 404 just marks it unavailable |
+  | reviewdog filter modes: `added` (default), `diff_context`, `file`, `nofilter`. SonarQube PR analysis judges new code only | github.com/reviewdog/reviewdog, docs.sonarsource.com | Filter to the changed lines by default |
+  | Diff-time static analysis reached about a 70% fix rate at Facebook, against near 0% for batch bug lists; Google's Tricorder keeps the "effective false positive" rate low | CACM 2019 "Scaling static analyses at Facebook", CACM 2018 "Lessons from building static analysis tools at Google" (figures partly unverified) | Show findings at review time, on the changed lines, with caps |
+
+  Not verified and therefore not design drivers: package sizes of WASM builds, GraphQL `CheckRun.annotations`, whether `languages.getDiagnostics` covers unopened files, and code scanning on GHES (handled as "unavailable" when it fails).
+
+- **Options:**
+
+  | Option | Size | Coverage | UX | Decision |
+  |---|---|---|---|---|
+  | Bundle analyzers (WASM or JS) | Tens to hundreds of MB for clang-tidy, the Dart SDK or PMD; per-platform binaries | Without the project's config, plugins and build, results differ from the team's CI | Slow download | **Reject** |
+  | Run the reviewer's installed tools ("bring your own") | About 40 KB of parsers and runner | Every language that the project already lints | Uses the team's own rules | **Build** (DD-46, DD-47) |
+  | Read CI results from GitHub (annotations, code scanning) | A few KB | Whatever CI runs | No install | **Build** (DD-46) |
+  | Import a SARIF file | Reuses the SARIF parser | Any SARIF producer | One command | **Build** (DD-46) |
+  | VS Code diagnostics of language extensions | Small | Only files open in the working tree; behaviour not verified | Timing-dependent | **Defer** (DD-15) |
+  | Analyze a temporary worktree or copy of the head | Small | Breaks config lookup, compile databases and `node_modules`; DD-10 rejected worktrees | Slow on large repositories | **Reject** |
+
+- **Decision:** Feasible as an optional, human-triggered feature with no bundled analyzer and no runtime dependency. The bundle grows by about 40 KB; the budget is raised (DD-53).
+- **Consequences:** A reviewer without analyzers installed and without CI results sees one row, "Run Static Analysis", and an explanation when nothing applies. Nothing else changes for them.
+
+## DD-46 Sources, and how a finding reaches a PR line
+
+- **Decision:** **Run Static Analysis** collects findings from three sources, then filters, merges and caps them (DD-49).
+  1. **Local tools** (DD-47), in one of two modes per tool:
+     - **stdin**: PRWalker reads each changed file at the pinned head (`git show`) and pipes it to the tool with the file's repository path as the display name. The working directory is the repository root, so the working tree's config applies. This works at any head, without a checkout (ruff, ESLint).
+     - **workspace**: the tool runs on the working tree. Before the run, PRWalker compares each changed file's working-tree blob with its blob at the pinned head (`git hash-object -- <paths>` against `git ls-tree <head> -- <paths>`). Only equal files are analyzed (file tools) or kept (project tools). When none are equal, the run is skipped with "N files differ from the PR head — check out <branch> to analyze them". PRWalker never checks out.
+  2. **GitHub CI** (GitHub PRs, connected): check-run annotations of the pinned head SHA (`commits/{sha}/check-runs`, runs with `output.annotations_count > 0`, at most 10 runs, one page of 100 annotations each) and code-scanning alerts (`code-scanning/alerts?pr=N&state=open`, one page of 100). A 403 or 404 marks the source "unavailable" with no message. CI on pull requests usually analyzes the merge commit, so PRWalker fetches `refs/pull/N/merge` into `refs/prwalker/pr/N-merge` and keeps a file's findings only when its blob at the merge commit equals its blob at the head. If the merge ref cannot be fetched, the findings are kept and the run says "lines not checked".
+  3. **SARIF import**: **Import SARIF…** reads one or more `.sarif` files the reviewer picks (for example a CI artifact). When a run's `versionControlProvenance[].revisionId` names a commit other than the head or the merge commit, that run is skipped with the reason. Imported findings are added to the existing ones.
+- **Line filter** (`prwalker.analysis.filter`), as in reviewdog:
+  - `added` (default): the finding's first line is an added or changed head line (`changedRanges`, DD-22).
+  - `diffContext`: the first line is inside a head hunk, including context lines.
+  - `file`: anywhere in a changed file.
+  - Findings in files that are not in the PR, in deleted files, or outside the repository are dropped. Paths from tools are normalised to repository-relative POSIX paths (absolute, `./`-prefixed, `file://` URIs, backslashes, the stdin display name).
+- **Rationale:** stdin gives exact head content with the team's config, and the blob check makes workspace results honest: a finding is never shown on a line whose content PRWalker cannot prove. CI results cost no install and use the team's real pipeline.
+- **Consequences:** Tools that need the project build (clang-tidy with a compile database, clippy, tsc, dart) give results only when the PR's files are checked out. The Review view says so instead of failing silently.
+
+## DD-47 Presets, tool resolution and custom analyzers
+
+- **Decision:** Presets are fixed data in `core/analysis.ts`. A preset applies when the PR changes a file with one of its extensions, its marker file exists in the working tree (if it has one), and its executable resolves. A preset whose marker exists but whose executable is missing shows one row, "eslint: not found — install it or set prwalker.analysis.paths"; a preset without a marker that is not installed is silent.
+
+  | Preset | Files | Mode | Command (arguments only; never a shell) | Output | Marker | Runs repo code |
+  |---|---|---|---|---|---|---|
+  | `ruff` | `.py .pyi` | stdin | `ruff check --output-format=sarif --no-cache --stdin-filename {file} -` | sarif | — | no |
+  | `eslint` | `.js .jsx .mjs .cjs .ts .tsx .mts .cts` | stdin | `eslint --format json --stdin --stdin-filename {file}` | eslint-json | `eslint.config.*` or `.eslintrc*` | **yes** (JS config, plugins) |
+  | `biome` | `.js .jsx .ts .tsx .json .jsonc .css` | workspace, files | `biome lint --reporter=sarif --colors=off {files}` | sarif | `biome.json`, `biome.jsonc` | no |
+  | `tsc` | `.ts .tsx .mts .cts` | workspace, project | `tsc --noEmit --pretty false -p tsconfig.json` | tsc | `tsconfig.json` | no |
+  | `clang-tidy` | `.c .cc .cpp .cxx .h .hh .hpp .hxx` | workspace, files | `clang-tidy --quiet {files}` | gcc | `.clang-tidy` or `compile_commands.json` (root or `build/`) | no |
+  | `cppcheck` | as clang-tidy | workspace, files | `cppcheck --quiet --enable=warning,style,performance,portability --inline-suppr --template={file}:{line}:{column}: {severity}: {message} [{id}] --file-list={fileList}` | gcc | — | no |
+  | `clippy` | `.rs` | workspace, project | `cargo clippy --message-format=json --quiet` | cargo-json | `Cargo.toml` | **yes** (build scripts, proc macros) |
+  | `pmd` | `.java` | workspace, files | `pmd check --no-progress -f sarif -R {pmdRuleset} --file-list {fileList}` | sarif | — (needs a path setting on Windows) | no |
+  | `checkstyle` | `.java` | workspace, files | `java -jar {jar} -f sarif -c {config} {files}` | sarif | `checkstyle.xml` or `config/checkstyle/checkstyle.xml`, plus the jar path setting | no |
+  | `dart` | `.dart` | workspace, project | `dart analyze --format=json .` | dart-json | `pubspec.yaml` | no |
+  | `semgrep` | any | workspace, files | `semgrep scan --sarif --metrics=off --quiet --config {semgrepConfig} {files}` | sarif | `.semgrep.yml` or `.semgrep/` | no |
+
+  Placeholders: `{file}` is the repository path of one file (stdin mode). `{files}` expands to one argument per analyzed file, each written as `./<path>`, so that no PR file name can be read as an option. `{fileList}` is a temporary file in the extension's storage with one path per line, removed after the run. `{pmdRuleset}` is `prwalker.analysis.pmdRuleset` (default `rulesets/java/quickstart.xml`).
+- **Executable resolution**, in this order:
+  1. `prwalker.analysis.paths.<preset>` (machine scope; see DD-48). A `.jar` runs with `java -jar`, a `.js`, `.mjs` or `.cjs` file with the extension host's Node (`process.execPath` with `ELECTRON_RUN_AS_NODE=1`). For `pmd`, a folder with `lib/` runs `java -cp <folder>/lib/* net.sourceforge.pmd.cli.PmdCli`. Anything else runs directly.
+  2. The workspace: for npm tools (`eslint`, `typescript`, `@biomejs/biome`), the `bin` entry in `node_modules/<package>/package.json`, run with Node as above. For `ruff`, `.venv` or `venv` (`Scripts/ruff.exe` on Windows, `bin/ruff` elsewhere).
+  3. `PATH`. On Windows only `<name>.exe` is accepted.
+  - **`.cmd`, `.bat` and `.ps1` files are never executed.** Node runs them only through a shell, and PR file names are untrusted.
+- **Running:** `execFile` with an argument array, the repository root as the working directory, a timeout of `prwalker.analysis.timeoutSeconds` (default 120) per tool, a 32 MB output limit, and cancellation from the progress notification. stdin tools run up to four files at a time; tools run one after the other.
+- **Exit codes:** the output is parsed whatever the exit code. A run fails only when the output cannot be parsed or is empty while the exit code is not zero; the first line of stderr becomes the reason. A failed tool never stops the others.
+- **Custom analyzers:** `prwalker.analysis.custom` (machine scope) is a list of `{ name, command: string[], mode: 'stdin' | 'workspace', scope?: 'files' | 'project', format: 'sarif' | 'gcc' | 'eslint-json' | 'cargo-json' | 'dart-json' | 'tsc', extensions: string[], marker?: string }`. The first element of `command` is resolved like a preset name. The same placeholders apply.
+- **Enabled set:** `prwalker.analysis.tools` (default: every preset). Removing a name turns that preset off.
+- **Rationale:** Presets give every requested language a working default in one click, with the team's own configuration. SARIF plus five small parsers (gcc-style lines, tsc, ESLint JSON, cargo JSON, Dart JSON) cover all presets. Custom analyzers cover the rest without code changes.
+
+## DD-48 Safety of running analyzers
+
+- **Decision:**
+  - **Only the reviewer starts a run** (the Run row, Run Again, the palette, Import SARIF). Nothing runs on activation, on opening a PR or on a timer. **No language-model tool can run an analyzer** or name a command; Copilot only reads the results (QR-20).
+  - **First run per workspace:** a modal lists the tools that will run and marks those that execute code from the repository: "eslint loads eslint.config.js, and clippy builds the project and runs its build scripts. Run them on this repository?" [Run] [Run Without Them]. The answer is kept in `workspaceState` and can be reset with **Reset Analyzer Consent**.
+  - **No shell:** `execFile` with argument arrays only. `.cmd`, `.bat` and `.ps1` launchers are refused. PR file names reach a tool only as `./`-prefixed arguments, as a file list, or as the stdin display name, and they pass `assertSafePath` first.
+  - **Commands come from code or from user settings only:** `prwalker.analysis.paths` and `prwalker.analysis.custom` are `machine`-scoped, so a repository's `.vscode/settings.json` cannot set them. Workspace settings can only turn presets off or change the filter and caps. The extension already requires a trusted workspace.
+  - **Tool output is untrusted text:** messages are rendered as plain text (code-escaped), help links are kept only when they are `http` or `https`, and everything passes `sanitizeMarkdown` (DD-33). Suggestions are shown in fenced code blocks.
+  - **Network:** only the GitHub source makes requests, through the origin-locked `GitHubClient` (DD-40), and only during a run the reviewer started.
+- **Rationale:** Running a tool on a working tree is what the reviewer would do in a terminal, but a PR can change the config that a tool executes. Human-only runs and a named consent make that explicit. Keeping commands out of workspace settings stops a cloned repository from choosing what PRWalker runs.
+
+## DD-49 Finding model, verdicts and the record
+
+- **Decision:**
+  - A **finding** (`Finding`, `core/types.ts`) has an id `sa:<n>` (numbers never reused, like notes), a fingerprint, the tool, the source (`local`, `github`, `sarif`), an optional rule id, a level (`error`, `warning`, `note`), a message, a head-side anchor, an optional help link, an optional whole-line suggestion, and the same verdict fields as an issue step: `verdict` (`pending`, `accepted`, `modified`, `rejected`, `skipped`), `rejectReason`, `editedBody`, `thread` and `posted`.
+  - **Levels:** SARIF `error`, `warning` and `note` map directly (`none` → note). gcc-style `error`/`fatal error` → error, `warning` → warning, others → note. cppcheck `error` → error, `warning` and `portability` → warning, `style` and `performance` → note. ESLint severity 2 → error, 1 → warning. Annotations `failure` → error, `warning` → warning, `notice` → note.
+  - **Noise caps**, applied after the line filter: level at least `prwalker.analysis.minLevel` (default `warning`); at most `prwalker.analysis.maxPerRule` (default 5) findings per tool and rule; at most `prwalker.analysis.maxFindings` (default 50) in total, errors first, then in the PR's file order and by line. Findings beyond the caps are counted in the run's row, not stored.
+  - **Merging:** the fingerprint is `tool | rule | file | line | message` (message whitespace-collapsed). The same fingerprint from two sources (for example ruff in CI and locally) is one finding. **Run Again** replaces the findings: a finding whose fingerprint is reported again keeps its id, verdict and thread; a pending finding that is no longer reported is removed; a judged one stays, marked `gone` ("no longer reported"). **Import SARIF** adds and never removes.
+  - **Verdicts** reuse the session's verdict and ask paths by id: `setVerdict('sa:3', …)`, `modify`, `ask` and `reply` accept finding ids, so the thread action bar and the existing commands work unchanged. Bulk **Accept All** and **Reject All…** act on the pending findings of one tool.
+  - **Findings are not walk steps.** They do not count in `openCount`, section completion, `complete`, the `awaitHuman` verdict deltas or its progress. Finish never asks about pending findings. The Review view shows how many are pending.
+  - **Record:** `ReviewRecord.analysis?: { headSha, seq, runs: AnalysisRun[], findings: Finding[] }`. The record stays `v: 4`; the field is optional and additive. The guard checks that `runs` and `findings` are arrays and that each finding has a string id and an anchor. A run with at least one finding creates the review (`ensureReview`, DD-35).
+- **Rationale:** The reviewer asked to accept, reject or modify analyzer comments exactly like Copilot's, so the verdict model is shared and only the id prefix differs. Keeping findings outside completion stops 50 lint warnings from blocking Finish. Fingerprints keep the reviewer's decisions when they run the tools again.
+- **Consequences:** A v1.3 build opens v1.4 records but drops `analysis` when it saves them. That is acceptable for a downgrade.
+
+## DD-50 UI: a fourth controller, one group, calm marks
+
+- **Decision:**
+  - **Comment controller `prwalker-analysis`** ("Static analysis"). One thread per finding on its head-side anchor. A line with a Copilot step and a finding shows two threads. The first comment's author is the tool name. Its body is `**<rule>** · <level> — <message>`, the suggestion in a fenced block when there is one, then `[Rule documentation](<help link>)`. The action bar (DD-24) is `$(check) Accept · $(close) Reject · $(edit) Modify · $(debug-step-over) Skip · $(comment-discussion) Ask Copilot`. The reply box is "Ask Copilot about this finding…". Threads start collapsed; clicking a finding in the tree expands its thread. `contextValue` is `finding:<verdict>`, so the thread title shows the same verdict buttons as issue threads.
+  - **Review view group "Static analysis"**, after Files and before My comments. Its description is `12 findings · 4 pending`, and its inline actions are `$(play)` Run Again and `$(file-code)` Import SARIF…. Children are one node per tool (`ruff (8)`, with inline Accept All and Reject All…), then finding nodes (`F401 'os' imported but unused`, description `app.py:3`, verdict icon as for steps). Runs that failed, were skipped or are unavailable are muted rows under the group with their reason (for example "clippy: 7 files differ from the PR head"). Before the first run, the group is one row, **Run Static Analysis…**, with the description "ruff, eslint found" or "no analyzer applies".
+  - **Marks** (DD-25): a 2 px left border and an overview-ruler mark in the theme colour `prwalker.analysisAccent` (pink), plus a short muted label `◆ F401` on the first line of error-level findings only.
+  - **Progress:** a cancellable notification "Running static analysis: ruff (2/4)…". When the run ends, the group updates and there is no message, unless nothing ran at all. Then one information message says why ("No analyzer applies to the changed files" or "All tools failed — see the PRWalker output").
+  - **Action homes:** Run (group row and inline, palette), Import SARIF (group inline, palette), verdicts and Ask (thread action bar, thread title, keys as for steps), bulk actions (tool node inline). None in the diff title bar.
+- **Rationale:** A separate controller gives findings their own author, wording and reply box, as DD-26 did for notes. Collapsed threads and calm marks keep 50 findings from burying the walk. Tool nodes with bulk actions make a noisy tool cheap to dismiss.
+
+## DD-51 Copilot sees the findings
+
+- **Decision:**
+  - `prwalker_loadPR`: when the open review has findings, its summary gains one line: `analysis: 12 findings on changed lines (ruff 8, clang-tidy 4); prwalker_getDiff lists them per file. The reviewer judges them separately: do not repeat them as issues.`
+  - `prwalker_getDiff`: the first page of a file's diff ends with `analysis:` and one line per finding of that file (at most 30): `sa:3 L42 warning ruff F401 — 'os' imported but unused [accepted]`. Messages are cut to 120 characters.
+  - **Ask Copilot** on a finding queues the existing `question` event with `stepId: 'sa:3'`. Its line in the `awaitHuman` result names the tool, rule, level, anchor and message, so a cold agent can answer. The agent answers with `prwalker_reply {stepId: 'sa:3', body}`, which adds a Copilot message to the finding's thread.
+  - **Playbook:** "Static-analysis findings (ids sa:…) are shown to the reviewer separately. Do not restate them as issues. Add an issue only when a finding points to a deeper problem, and cite it in `evidence`. Explain a finding when the reviewer asks."
+  - **No new tool and no new event kind.** QR-04 still holds: the loadPR line is under 200 characters, and the getDiff trailer is capped.
+- **Rationale:** The reviewer wanted the analyzer output to reach Copilot as well. Putting it in the diff the agent already reads costs no extra call, and the rule against restating keeps both voices from saying the same thing twice.
+
+## DD-52 Submitting and reporting findings
+
+- **Decision:**
+  - `buildReviewPayload` adds accepted and modified findings that are not posted yet, placed like steps (DD-21). The body is `**<tool> · <rule>** (<level>) — <message or the reviewer's text>`, the rule link, and a ```` ```suggestion ```` block when the finding has a whole-line suggestion for exactly its anchor lines. Rejected, skipped, pending and `gone` findings are not posted. The counts gain `findings` and `skippedFindings`.
+  - **Outcome** (DD-38): an accepted or modified error-level finding suggests Request changes, like a blocker or major issue.
+  - **Read-back** (DD-38) matches posted findings by path, line and body like steps and notes, and stores `posted`.
+  - **Report** (`review.md`): a "Static analysis" section with one line per run (tool, source, status, kept/reported) and the findings grouped as Accepted, Modified, Rejected, Skipped and Pending.
+- **Rationale:** Accepted analyzer findings are review comments like any other. A GitHub suggestion block lets the author apply the fix with one click.
+
+## DD-53 Size budget for v1.4
+
+- **Context:** The reviewer allows a VSIX up to 750 KB. The v1.3 bundle is 209 KB against a 256 KB cap (DD-44), and v1.4 adds about 40 KB.
+- **Decision:** The bundle cap (QR-01) becomes 384 KB. The packaging check fails above 750 KB for the `.vsix`. There are still no runtime dependencies and no bundled analyzers.
+- **Rationale:** The cap protects activation time, and an extra 40 KB of JavaScript costs about a millisecond to parse. The room is spent on code, not on binaries.
+
+## DD-54 Delivery plan for v1.4
+
+- **Team:** lead (contracts, `package.json`, docs, integration), Dev A (Sonnet: `core/analysis.ts`, `core/analysisParse.ts`, session and record, submit, outcome, format, playbook, tools), Dev B (Sonnet: `host/toolRunner.ts`, `host/githubChecks.ts`, `ui/analysis.ts`, the Review view group, marks, commands, wiring), Dev H (Haiku: spec tests on recorded tool outputs, traceability, manual tests, README, CHANGELOG).
+- **Order:** the lead writes the contracts (types, `ISession` additions, module signatures, `package.json` commands, settings, colours and menus). Dev A, Dev B and Dev H work in parallel against them. The lead integrates, then runs `tsc`, the unit and integration tests, and the bundle and VSIX size checks.
+- **Tests:** parsers on recorded outputs of every preset format, path normalisation, line filter modes, caps and merging, the blob check, record round trip with findings, payload and outcome with findings, the getDiff trailer and loadPR line sizes, the tool runner with a fake Node tool (stdin, timeout, cancel, `.cmd` refusal), and an integration test that the controller, group and commands exist. Real tools and real CI results are checked by hand (`docs/manual-test.md`).
+
+## DD-15 Out of scope (v1.4)
 
 This entry was first written for v1.1; it sits at the end because it lists what is still left out.
 
@@ -713,3 +856,4 @@ This entry was first written for v1.1; it sits at the end because it lists what 
 - Webview UI and praise steps.
 - Committing, pushing or ignoring `.pr` files automatically.
 - *(v1.3)* Desktop notifications, single immediate comments, top-level PR conversation, editing or deleting posted comments, cross-repository inbox, checkout, merge, CI, labels, PR creation, user name and password sign-in, automatic archive cleaning.
+- *(v1.4, DD-45)* Bundled analyzers, analysis of a temporary worktree or file copy, VS Code diagnostics as a source, running analyzers automatically or from a Copilot tool, applying analyzer fixes to files, GitLab CI results, installing tools for the reviewer.

@@ -16,10 +16,14 @@ import { itemUrl } from './inbox';
 import type { RefreshScheduler } from './refresh';
 import type { PrActions } from './openPr';
 import { callCopilot, openChat } from './chat';
+import type { AnalysisController } from './analysis';
+import type { FindingThreads } from './analysisThreads';
+import type { Finding } from '../core/types';
 
 interface Parts {
   walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; inbox: InboxView;
   conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
+  analysis: AnalysisController; findings: FindingThreads;
 }
 
 interface AddNoteArgs { file: string; line: number; endLine?: number; side?: 'base' | 'head'; body: string }
@@ -32,7 +36,7 @@ function setContext(key: string, value: boolean): void {
 
 export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   const { session, log, context } = deps;
-  const { walker, comments, review, writer, inbox, conversation, connection, scheduler, actions } = parts;
+  const { walker, comments, review, writer, inbox, conversation, connection, scheduler, actions, analysis, findings } = parts;
 
   // ---- context keys + auto-open on new tour
   let lastTourId = session.tour?.id;
@@ -46,6 +50,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     setContext('prwalker.active', !!session.tour && !session.tour.stale);
     setContext('prwalker.waiting', session.agentWaiting);
     setContext('prwalker.hasPendingEvents', session.pendingEventCount > 0);
+    setContext('prwalker.hasAnalysis', !!session.analysis && (session.analysis.runs.length > 0 || session.analysis.findings.length > 0));
     setContext('prwalker.canSubmit', !!pr && pr.spec.host === 'github' && !!pr.spec.number);
   };
   const syncConnected = () => {
@@ -95,6 +100,29 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     const s = resolveStep(arg);
     if (!s) void vscode.window.showInformationMessage('PRWalker: no active step. Use Walk with Copilot… in the Review view first.');
     return s;
+  };
+  /** A finding from a link (id string), a tree node, a thread of the analysis controller, or a thread title button. */
+  const resolveFinding = (arg: unknown): Finding | undefined => {
+    const a: unknown = Array.isArray(arg) ? arg[0] : arg;
+    if (typeof a === 'string') return session.getFinding(a);
+    if (!a || typeof a !== 'object') return undefined;
+    const o = a as { type?: string; id?: string; thread?: vscode.CommentThread };
+    if (o.type === 'finding' && typeof o.id === 'string') return session.getFinding(o.id);
+    const id = findings.idFor(o.thread ?? (a as vscode.CommentThread));
+    return id ? session.getFinding(id) : undefined;
+  };
+  const REASONS: Array<vscode.QuickPickItem & { reason?: RejectReason }> = [
+    { label: 'False positive', reason: 'false-positive' },
+    { label: 'Already handled', reason: 'already-handled' },
+    { label: 'Out of scope', reason: 'out-of-scope' },
+    { label: 'Nit', reason: 'nit' },
+    { label: 'Disagree', reason: 'disagree' },
+    { label: '(no reason)' },
+  ];
+  /** undefined: the reviewer cancelled. */
+  const pickReason = async (): Promise<{ reason?: RejectReason } | undefined> => {
+    const pick = await vscode.window.showQuickPick(REASONS, { title: 'Reject: why?', placeHolder: 'Pick a reason' });
+    return pick ? { reason: pick.reason } : undefined;
   };
   const info = (msg: string) => actions.info(msg);
   const openFirstOpen = async (): Promise<void> => {
@@ -195,36 +223,45 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
 
   // ---- verdicts
   reg('prwalker.accept', async (arg?: unknown) => {
+    const f = resolveFinding(arg);
+    if (f) { session.setVerdict(f.id, 'accepted'); return; }
     const s = needStep(arg); if (!s) return;
     session.setCurrent(s.id);
     session.setVerdict(s.id, 'accepted');
     await advance();
   });
   reg('prwalker.skip', async (arg?: unknown) => {
+    const f = resolveFinding(arg);
+    if (f) { session.setVerdict(f.id, 'skipped'); return; }
     const s = needStep(arg); if (!s) return;
     session.setCurrent(s.id);
     session.setVerdict(s.id, 'skipped');
     await advance();
   });
   reg('prwalker.reject', async (arg?: unknown) => {
+    const f = resolveFinding(arg);
+    if (f) {
+      const why = await pickReason(); if (!why) return;
+      session.setVerdict(f.id, 'rejected', why.reason);
+      return;
+    }
     const s = needStep(arg); if (!s) return;
-    const items: Array<vscode.QuickPickItem & { reason?: RejectReason }> = [
-      { label: 'False positive', reason: 'false-positive' },
-      { label: 'Already handled', reason: 'already-handled' },
-      { label: 'Out of scope', reason: 'out-of-scope' },
-      { label: 'Nit', reason: 'nit' },
-      { label: 'Disagree', reason: 'disagree' },
-      { label: '(no reason)' },
-    ];
-    const pick = await vscode.window.showQuickPick(items, { title: 'Reject: why?', placeHolder: 'Pick a reason' });
-    if (!pick) return;
+    const why = await pickReason(); if (!why) return;
     session.setCurrent(s.id);
-    session.setVerdict(s.id, 'rejected', pick.reason);
+    session.setVerdict(s.id, 'rejected', why.reason);
     await advance();
   });
 
   // ---- conversation
   reg('prwalker.ask', async (arg?: unknown) => {
+    const f = resolveFinding(arg);
+    if (f) {
+      const q = await vscode.window.showInputBox({ prompt: 'Ask Copilot about this finding', placeHolder: f.ruleId ? `${f.tool} · ${f.ruleId}` : f.tool, ignoreFocusOut: true });
+      if (!q?.trim()) return;
+      session.ask(f.id, q.trim());
+      callCopilot(deps);
+      return;
+    }
     const s = needStep(arg); if (!s) return;
     const text = await vscode.window.showInputBox({ prompt: 'Ask Copilot about this step', placeHolder: s.title, ignoreFocusOut: true });
     if (!text?.trim()) return;
@@ -252,6 +289,14 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     await advance();
   });
   reg('prwalker.modify', async (arg?: unknown, text?: unknown) => {
+    const f = resolveFinding(arg);
+    if (f) {
+      if (typeof text === 'string') { session.modify(f.id, text); return; }
+      if (findings.startEdit(f.id)) return;
+      const typed = await vscode.window.showInputBox({ prompt: 'Your version of the finding', value: (f.editedBody ?? f.message).replace(/\s*\n\s*/g, ' '), ignoreFocusOut: true });
+      if (typed?.trim()) session.modify(f.id, typed.trim());
+      return;
+    }
     const s = needStep(arg); if (!s) return;
     if (typeof text === 'string') { session.modify(s.id, text); return; } // no-UI path (tests, other extensions)
     if (session.currentStepId !== s.id) await walker.openStep(s);
@@ -269,12 +314,22 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   };
   const bodyText = (comment: vscode.Comment) => (typeof comment.body === 'string' ? comment.body : comment.body.value).trim();
   reg('prwalker.saveEdit', async (comment?: vscode.Comment) => {
+    const fid = comment ? findings.idForComment(comment) : undefined;
+    const fnd = fid ? session.getFinding(fid) : undefined;
+    if (fnd && comment) {
+      const text = bodyText(comment);
+      findings.endEdit(fnd.id);
+      if (text && text !== (fnd.editedBody ?? fnd.message).trim()) session.modify(fnd.id, text);
+      return;
+    }
     const s = editedStep(comment); if (!s || !comment) return;
     const text = bodyText(comment);
     comments.endEdit(s.id);
     if (text && text !== (s.editedBody ?? s.body).trim()) session.modify(s.id, text);
   });
   reg('prwalker.cancelEdit', async (comment?: vscode.Comment) => {
+    const fid = comment ? findings.idForComment(comment) : undefined;
+    if (fid) { findings.endEdit(fid); return; }
     const s = editedStep(comment); if (s) comments.endEdit(s.id);
   });
 
@@ -282,6 +337,8 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   reg('prwalker.askReply', async (reply?: vscode.CommentReply) => {
     const text = reply?.text?.trim();
     if (!reply?.thread || !text) return;
+    const fid = findings.idFor(reply.thread);
+    if (fid) { session.ask(fid, text); reply.text = ''; callCopilot(deps); return; }
     const id = comments.stepIdFor(reply.thread) ?? comments.noteIdFor(reply.thread);
     if (!id) return;
     session.ask(id, text);
@@ -475,6 +532,40 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     }
     if (!file) { info('The review is not saved yet.'); return; }
     await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file));
+  });
+
+  // ---- static analysis (v1.4, DD-45 … DD-52)
+  reg('prwalker.runAnalysis', async () => { await analysis.run(); });
+  reg('prwalker.importSarif', async () => { await analysis.importSarif(); });
+  reg('prwalker.clearAnalysis', async () => { session.clearAnalysis(); });
+  reg('prwalker.resetAnalysisConsent', async () => { await analysis.resetConsent(); });
+  const toolOf = (arg: unknown): string | undefined => {
+    const a = Array.isArray(arg) ? arg[0] : arg;
+    return isRecord(a) && a.type === 'tool' && typeof a.tool === 'string' ? a.tool : undefined;
+  };
+  const pendingOf = (tool: string): string[] => session.findings.filter((f) => f.tool === tool && f.verdict === 'pending' && !f.gone).map((f) => f.id);
+  reg('prwalker.acceptAllFindings', async (arg?: unknown) => {
+    const tool = toolOf(arg); if (!tool) return;
+    const ids = pendingOf(tool);
+    if (ids.length) session.setFindingVerdicts(ids, 'accepted');
+  });
+  reg('prwalker.rejectAllFindings', async (arg?: unknown) => {
+    const tool = toolOf(arg); if (!tool) return;
+    const ids = pendingOf(tool);
+    if (!ids.length) return;
+    const why = await pickReason(); if (!why) return;
+    session.setFindingVerdicts(ids, 'rejected', why.reason);
+  });
+  reg('prwalker.openFinding', async (arg?: unknown) => {
+    const f = resolveFinding(arg);
+    if (!f) return;
+    await vscode.commands.executeCommand('prwalker.openLocation', { file: f.anchor.file, line: f.anchor.line, side: 'head' });
+    findings.expand(f.id);
+  });
+  reg('prwalker.openRuleDocs', async (arg?: unknown) => {
+    const url = resolveFinding(arg)?.helpUri;
+    if (url && /^https?:\/\//i.test(url)) await vscode.env.openExternal(vscode.Uri.parse(url));
+    else info('This finding has no rule documentation.');
   });
 
   // ---- chat

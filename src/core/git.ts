@@ -183,3 +183,55 @@ export function findRepoRoot(dir: string, gitPath = 'git'): Promise<string | und
     });
   });
 }
+
+// ---------------------------------------------------------------- v1.4 blob check (DD-46)
+
+const BLOB_CHUNK = 100; // paths per git call (Windows command-line length)
+
+function chunks<T>(list: readonly T[], size = BLOB_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** Blob ids of `paths` at a commit or tree (repository-relative posix paths). Paths missing there are absent from the map. */
+export async function blobsAt(g: IGit, treeish: string, paths: readonly string[]): Promise<Map<string, string>> {
+  assertSafeRef(treeish);
+  const safe = paths.map(normalizePath);
+  const out = new Map<string, string>();
+  for (const part of chunks(safe)) {
+    const text = await g.run(['ls-tree', '-r', '-z', '--full-tree', treeish, '--', ...part]);
+    for (const entry of text.split('\0')) {
+      const tab = entry.indexOf('\t');
+      if (tab < 0) continue;
+      const [, type, sha] = entry.slice(0, tab).split(' ');
+      if (type === 'blob' && sha) out.set(entry.slice(tab + 1), sha);
+    }
+  }
+  return out;
+}
+
+/**
+ * Blob ids of the working-tree files (as `git hash-object` computes them, with the path's clean filters, so CRLF
+ * checkouts compare equal). Files missing from the working tree are absent from the map.
+ */
+export async function workingBlobs(g: IGit, paths: readonly string[], exists: (absPath: string) => boolean): Promise<Map<string, string>> {
+  const present = paths.map(normalizePath).filter((p) => exists(path.join(g.repoRoot, p)));
+  const out = new Map<string, string>();
+  for (const part of chunks(present)) {
+    const ids = (await g.run(['hash-object', '--', ...part])).split('\n').map((l) => l.trim()).filter(Boolean);
+    if (ids.length !== part.length) throw new Error('git hash-object returned an unexpected number of ids');
+    part.forEach((p, i) => out.set(p, ids[i]));
+  }
+  return out;
+}
+
+/** Paths whose blob in `other` equals their blob at `head` (both maps from blobsAt/workingBlobs). */
+export function sameBlobs(paths: readonly string[], head: ReadonlyMap<string, string>, other: ReadonlyMap<string, string>): Set<string> {
+  const out = new Set<string>();
+  for (const p of paths) {
+    const h = head.get(p);
+    if (h !== undefined && other.get(p) === h) out.add(p);
+  }
+  return out;
+}

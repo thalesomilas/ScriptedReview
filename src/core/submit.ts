@@ -1,7 +1,7 @@
 // Pure helpers for submitting a review to GitHub (DD-21, FR-62, QR-11).
 // No vscode import, no network: the transport lives in host/github.ts.
 import type { PostableItem } from './conversation';
-import type { Anchor, ReviewEvent, ReviewRecord, Step } from './types';
+import type { Anchor, Finding, ReviewEvent, ReviewRecord, Step } from './types';
 
 export type { ReviewEvent } from './types';
 export type { PostableItem } from './conversation';
@@ -37,6 +37,9 @@ export interface ReviewPayload {
     skippedOpen: number;
     questions: number;
     notes: number;
+    /** v1.4: analyzer findings placed in this payload / not posted (rejected, pending, skipped, gone). */
+    findings: number;
+    skippedFindings: number;
   };
 }
 
@@ -140,6 +143,19 @@ function findingBody(step: Step): string {
   return out;
 }
 
+/** DD-52: "**tool · rule** (level) — text", rule link, then a suggestion block when it covers exactly the anchor lines. */
+function analysisBody(f: Finding, withSuggestion: boolean): string {
+  const head = `**${f.ruleId ? `${f.tool} · ${f.ruleId}` : f.tool}** (${f.level}) — ${f.verdict === 'modified' ? (f.editedBody ?? f.message).trim() : f.message}`;
+  let out = head;
+  if (f.helpUri) out += `\n\n[Rule documentation](${f.helpUri})`;
+  if (withSuggestion && f.suggestion !== undefined) {
+    const code = f.suggestion.replace(/\n+$/, '');
+    const fence = fenceFor(code);
+    out += `\n\n${fence}suggestion\n${code}\n${fence}`;
+  }
+  return out;
+}
+
 function noteTitle(body: string): string {
   const first = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
   if (!first) return 'Comment';
@@ -157,7 +173,7 @@ export function buildReviewPayload(
   const comments: ReviewComment[] = [];
   const items: PostableItem[] = [];
   const moved: MovedItem[] = [];
-  const counts = { comments: 0, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0 };
+  const counts = { comments: 0, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0, findings: 0, skippedFindings: 0 };
   let findings = 0;
 
   const place = (id: string, anchor: Anchor | undefined, title: string, body: string): void => {
@@ -214,10 +230,23 @@ export function buildReviewPayload(
     place(note.id, note.anchor, noteTitle(body), body);
   }
 
+  for (const f of rec.analysis?.findings ?? []) {
+    if (f.posted) continue;
+    if (f.gone || (f.verdict !== 'accepted' && f.verdict !== 'modified')) {
+      counts.skippedFindings++;
+      continue;
+    }
+    const a = f.anchor;
+    // A multi-line suggestion needs its whole range in the diff; otherwise GitHub would replace the wrong lines.
+    const rangeOk = a.endLine === undefined || a.endLine <= a.line || opts.lineInDiff(a.file, a.side === 'base' ? 'base' : 'head', a.endLine);
+    counts.findings++;
+    place(f.id, a, `${f.tool}${f.ruleId ? ` ${f.ruleId}` : ''}`, analysisBody(f, rangeOk));
+  }
+
   counts.comments = comments.length;
   counts.moved = moved.length;
 
-  const paragraphs = [`PRWalker review of ${rec.tour?.title || rec.pr.title || rec.pr.id}: ${findings} findings, ${counts.notes} notes.`];
+  const paragraphs = [`PRWalker review of ${rec.tour?.title || rec.pr.title || rec.pr.id}: ${findings} findings, ${counts.notes} notes${counts.findings > 0 ? `, ${counts.findings} analyzer findings` : ''}.`];
   if (moved.length > 0) {
     const lines = moved.map((m) => `- \`${m.file}:${m.line}\` — ${m.title}`);
     paragraphs.push(['Comments outside the diff:', ...lines].join('\n'));

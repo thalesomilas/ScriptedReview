@@ -69,6 +69,7 @@ export class GitHubThreads implements vscode.Disposable {
   private scheduler: RefreshScheduler | undefined;
   private inbox: InboxView | undefined;
   private marks: LineMarks | undefined;
+  private findings: { setPostedHidden(ids: ReadonlySet<string>): void } | undefined;
 
   constructor(
     private readonly deps: ExtensionDeps,
@@ -111,8 +112,8 @@ export class GitHubThreads implements vscode.Disposable {
   }
 
   /** Late wiring: these are created after the controller. */
-  attach(parts: { scheduler: RefreshScheduler; inbox: InboxView; marks: LineMarks }): void {
-    this.scheduler = parts.scheduler; this.inbox = parts.inbox; this.marks = parts.marks;
+  attach(parts: { scheduler: RefreshScheduler; inbox: InboxView; marks: LineMarks; findings?: { setPostedHidden(ids: ReadonlySet<string>): void } }): void {
+    this.scheduler = parts.scheduler; this.inbox = parts.inbox; this.marks = parts.marks; this.findings = parts.findings;
     parts.marks.setThreadSource((uri) => this.rangesFor(uri));
   }
 
@@ -190,6 +191,7 @@ export class GitHubThreads implements vscode.Disposable {
     this.editing.clear();
     this.clearThreads();
     this.comments.setPostedHidden(new Set());
+    this.findings?.setPostedHidden(new Set());
     this.changed.fire();
     this.marks?.apply();
   }
@@ -223,6 +225,14 @@ export class GitHubThreads implements vscode.Disposable {
     this.place();
   }
 
+  /** Posted steps, notes and static-analysis findings (id to GitHub comment id). */
+  private postedItems(): Map<string, number> {
+    const { session } = this.deps;
+    const out = postedIds({ tour: session.tour, notes: [...session.notes] });
+    for (const f of session.findings) if (f.posted) out.set(f.id, f.posted.commentId);
+    return out;
+  }
+
   private place(): void {
     const { session } = this.deps;
     const pr = session.pr;
@@ -230,13 +240,15 @@ export class GitHubThreads implements vscode.Disposable {
     try {
       this.placed = placeThreads({
         threads: this.threads, pinnedHead: pr.headSha, link: this.link, seen: this.seen.all(),
-        posted: postedIds({ tour: session.tour, notes: [...session.notes] }),
+        posted: this.postedItems(),
       });
     } catch (e) {
       this.deps.log.error(`placing threads failed: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
-    this.comments.setPostedHidden(new Set(this.placed.filter((p) => p.postedFrom && p.placement.kind === 'line').map((p) => p.postedFrom!)));
+    const hidden = new Set(this.placed.filter((p) => p.postedFrom && p.placement.kind === 'line').map((p) => p.postedFrom!));
+    this.comments.setPostedHidden(hidden);
+    this.findings?.setPostedHidden(hidden);
     this.render();
     this.changed.fire();
     void this.markVisible();

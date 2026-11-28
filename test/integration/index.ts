@@ -111,6 +111,9 @@ interface Api {
     setPosted(itemId: string, posted: { commentId: number; url: string }): void;
     agentWaiting: boolean;
     complete: boolean;
+    findings: Array<{ id: string; verdict: string }>;
+    setAnalysis(runs: unknown[], found: unknown[], mode: 'replace' | 'add'): void;
+    clearAnalysis(): void;
   };
   ui?: {
     comments: {
@@ -121,6 +124,7 @@ interface Api {
     };
     writer: { saveNow(): Promise<boolean>; lastDir: string | undefined };
     review: { getChildren(n?: TreeNode): TreeNode[] };
+    findings: { threadFor(id: string): vscode.CommentThread | undefined; count(): number };
     inbox: { run(reason: string): Promise<unknown>; getChildren(n?: TreeNode): TreeNode[]; reviews(): unknown[] };
   };
 }
@@ -363,6 +367,35 @@ const cases: Case[] = [
       const needs = inbox.getChildren(groups[0]);
       assert.ok(needs.some((n) => n.type === 'connect'), 'Needs my review has the Connect to GitHub… row');
       assert.ok(inbox.getChildren(groups[1]).some((n) => n.type === 'item'), 'My reviews lists the saved review');
+    },
+  },
+  {
+    name: 'v1.4 static analysis: commands exist, a finding gets a thread and a Review group, clearing removes them',
+    fn: async () => {
+      const all = new Set(await vscode.commands.getCommands(true));
+      for (const c of ['runAnalysis', 'importSarif', 'clearAnalysis', 'acceptAllFindings', 'rejectAllFindings', 'openFinding', 'openRuleDocs', 'resetAnalysisConsent']) {
+        assert.ok(all.has('prwalker.' + c), 'missing command prwalker.' + c);
+      }
+      assert.ok(api().ui!.findings, 'the analysis controller is exported');
+      const rowsBefore = api().ui!.review.getChildren().map((n) => n.type);
+      assert.ok(rowsBefore.includes('analysis'), 'the Static analysis row is shown before a run');
+      const pr = api().session.pr as unknown as { headSha: string };
+      const input = {
+        fingerprint: 'fake|R1|src/a.ts|2|boom', tool: 'fake', source: 'sarif', ruleId: 'R1', level: 'error', message: 'boom',
+        anchor: { file: 'src/a.ts', line: 2, side: 'head' },
+      };
+      const run = { tool: 'fake', source: 'sarif', status: 'ok', reported: 1, kept: 1, at: new Date().toISOString() };
+      assert.ok(pr.headSha);
+      api().session.setAnalysis([run], [input], 'replace');
+      await waitFor(() => api().session.findings.length === 1);
+      const id = api().session.findings[0].id;
+      await waitFor(() => !!api().ui!.findings.threadFor(id));
+      const group = api().ui!.review.getChildren({ type: 'analysis' });
+      assert.ok(group.some((n) => n.type === 'tool'), 'the group lists the tool');
+      await vscode.commands.executeCommand('prwalker.accept', id);
+      assert.strictEqual(api().session.findings[0].verdict, 'accepted');
+      api().session.clearAnalysis();
+      await waitFor(() => api().ui!.findings.count() === 0);
     },
   },
   {

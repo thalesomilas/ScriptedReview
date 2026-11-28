@@ -1,4 +1,5 @@
 import { formatFileDiff } from '../core/format';
+import { normalizePath } from '../core/git';
 import { getFileDiff } from '../core/loader';
 import { cfg, guarded, isRec, NO_PR, toolError, type Handler, type Prepare } from './common';
 
@@ -15,7 +16,9 @@ export const handler: Handler = (deps, input) =>
     const git = await deps.getGit();
     const fd = await getFileDiff(git, pr, r.file, ctx);
     const cursor = typeof r.cursor === 'string' ? r.cursor : undefined;
-    return formatFileDiff(fd, cursor).text;
+    const file = normalizePath(r.file);
+    const findings = deps.session.findings.filter((f) => !f.gone && f.anchor.file === file);
+    return formatFileDiff(fd, cursor, undefined, findings).text;
   });
 
 export const prepareInvocation: Prepare = (input) => ({

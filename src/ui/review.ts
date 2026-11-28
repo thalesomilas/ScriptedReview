@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import type { ExtensionDeps } from '../extension';
 import { stepMarkdown } from '../core/render';
-import type { ChangedFile, Note, PrInfo, Step } from '../core/types';
+import type { ChangedFile, Finding, Note, PrInfo, Step } from '../core/types';
+import { cheapPlanNames } from './analysis';
 import type { SavedReview, InboxView } from './inbox';
 import type { GitHubThreads } from './conversation';
 import { untrusted } from './conversation';
@@ -14,6 +15,7 @@ export type ReviewNode =
   | { type: 'about' } | { type: 'since' } | { type: 'walkWith' }
   | { type: 'walk' } | { type: 'section'; index: number } | { type: 'step'; id: string }
   | { type: 'files' } | { type: 'file'; path: string }
+  | { type: 'analysis' } | { type: 'tool'; tool: string } | { type: 'finding'; id: string } | { type: 'run'; index: number }
   | { type: 'notes' } | { type: 'note'; id: string }
   | { type: 'conv' } | { type: 'convGroup'; which: 'resolved' | 'outdated' } | { type: 'thread'; id: string }
   | { type: 'submit' };
@@ -38,6 +40,20 @@ export function stepIcon(step: Step): string {
       if (step.kind === 'question') return 'comment-discussion';
       if (step.kind === 'issue') return 'circle-outline';
       return 'info';
+  }
+}
+
+const LEVEL_COLORS: Record<string, string> = { error: 'editorError.foreground', warning: 'editorWarning.foreground', note: 'editorInfo.foreground' };
+
+/** Icon of a static-analysis finding by verdict, like stepIcon does for issues. */
+export function findingIcon(f: Finding): { icon: string; color?: string } {
+  if (f.posted) return { icon: 'cloud-upload' };
+  switch (f.verdict) {
+    case 'accepted': return { icon: 'check', color: COLORS.accepted };
+    case 'modified': return { icon: 'edit', color: COLORS.modified };
+    case 'rejected': return { icon: 'close', color: COLORS.rejected };
+    case 'skipped': return { icon: 'circle-slash', color: COLORS.skipped };
+    default: return { icon: 'circle-outline', color: LEVEL_COLORS[f.level] };
   }
 }
 
@@ -121,6 +137,11 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     return steps.every((s) => s.verdict !== 'pending' || (s.kind === 'question' && !!s.answer));
   }
 
+  /** Tools that have at least one finding, in the order of their first finding. */
+  private toolNames(): string[] {
+    return [...new Set(this.deps.session.findings.map((f) => f.tool))];
+  }
+
   private unpostedNotes(): Note[] { return this.deps.session.notes.filter((n) => !n.posted); }
 
   private updateChrome(): void {
@@ -176,6 +197,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
       if (this.earlierReview() && !session.basedOn) out.push({ type: 'since' });
       if (session.tour) out.push({ type: 'walk' }); else out.push({ type: 'walkWith' });
       out.push({ type: 'files' });
+      out.push({ type: 'analysis' });
       if (this.unpostedNotes().length) out.push({ type: 'notes' });
       if (this.threads.total > 0) out.push({ type: 'conv' });
       if (pr.spec.host === 'github' && pr.spec.number) out.push({ type: 'submit' });
@@ -185,6 +207,14 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
       case 'walk': return (session.tour?.sections ?? []).map((_, index) => ({ type: 'section' as const, index }));
       case 'section': return (session.tour?.sections[n.index]?.stepIds ?? []).map((id) => ({ type: 'step' as const, id }));
       case 'files': return pr.files.map((f) => ({ type: 'file' as const, path: f.path }));
+      case 'analysis': {
+        const a = session.analysis;
+        if (!a) return [];
+        const out: ReviewNode[] = this.toolNames().map((tool) => ({ type: 'tool' as const, tool }));
+        a.runs.forEach((r, index) => { if (r.status !== 'ok') out.push({ type: 'run', index }); });
+        return out;
+      }
+      case 'tool': return session.findings.filter((f) => f.tool === n.tool).map((f) => ({ type: 'finding' as const, id: f.id }));
       case 'notes': return this.unpostedNotes().map((x) => ({ type: 'note' as const, id: x.id }));
       case 'conv': {
         const g = this.threads.groups();
@@ -299,6 +329,62 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.resourceUri = this.decorations.uri('file', f.path);
         item.contextValue = 'file';
         item.command = { command: 'prwalker.openChangedFile', title: 'Open Diff', arguments: [f.path] };
+        return item;
+      }
+      case 'analysis': {
+        const a = session.analysis;
+        if (!a || (!a.runs.length && !a.findings.length)) {
+          const names = cheapPlanNames(pr);
+          const item = mk('Run Static Analysis…');
+          item.id = 'rv:analysis';
+          item.description = names.length ? names.join(', ') : 'no analyzer applies';
+          item.iconPath = new vscode.ThemeIcon('beaker');
+          item.contextValue = 'analysisIdle';
+          item.command = { command: 'prwalker.runAnalysis', title: 'Run Static Analysis' };
+          return item;
+        }
+        const live = a.findings.filter((f) => !f.gone);
+        const pending = live.filter((f) => f.verdict === 'pending').length;
+        const item = mk('Static analysis', live.length || a.runs.length ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = 'rv:analysis';
+        item.description = `${live.length} finding${live.length === 1 ? '' : 's'} · ${pending} pending`;
+        item.iconPath = new vscode.ThemeIcon('beaker');
+        item.contextValue = 'analysis hasRuns';
+        return item;
+      }
+      case 'tool': {
+        const own = session.findings.filter((f) => f.tool === n.tool);
+        const live = own.filter((f) => !f.gone);
+        const pending = live.filter((f) => f.verdict === 'pending').length;
+        const item = mk(`${n.tool} (${live.length})`, vscode.TreeItemCollapsibleState.Collapsed);
+        item.id = `rv:tool:${n.tool}`;
+        item.description = pending ? `${pending} pending` : undefined;
+        item.iconPath = new vscode.ThemeIcon('tools');
+        item.contextValue = pending ? 'analysisTool pending' : 'analysisTool';
+        return item;
+      }
+      case 'finding': {
+        const f = session.getFinding(n.id);
+        if (!f) return mk('');
+        const item = mk(`${f.ruleId ?? f.tool} ${words(f.message, 60)}`.trim());
+        item.id = `rv:finding:${f.id}`;
+        item.description = `${f.anchor.file.split('/').pop()}:${f.anchor.line}${f.gone ? ' · no longer reported' : ''}`;
+        const ic = findingIcon(f);
+        item.iconPath = new vscode.ThemeIcon(ic.icon, ic.color ? new vscode.ThemeColor(ic.color) : undefined);
+        item.tooltip = [`${f.tool}${f.ruleId ? ` · ${f.ruleId}` : ''} · ${f.level}`, words(f.message, 400), `${f.anchor.file}:${f.anchor.line}`].join(String.fromCharCode(10));
+        item.contextValue = f.helpUri && /^https?:[/][/]/i.test(f.helpUri) ? 'finding docs' : 'finding';
+        item.command = { command: 'prwalker.openFinding', title: 'Open Finding', arguments: [f.id] };
+        return item;
+      }
+      case 'run': {
+        const r = session.analysis?.runs[n.index];
+        if (!r) return mk('');
+        const item = mk(`${r.tool}: ${r.detail ?? r.status}`);
+        item.id = `rv:run:${n.index}`;
+        item.iconPath = new vscode.ThemeIcon(r.status === 'failed' || r.status === 'notFound' ? 'warning' : 'circle-slash', new vscode.ThemeColor('disabledForeground'));
+        item.description = r.detail ? r.status : undefined;
+        item.tooltip = `${r.tool} (${r.source}): ${r.status}${r.detail ? ` — ${r.detail}` : ''}`;
+        item.contextValue = 'analysisRunNote';
         return item;
       }
       case 'notes': {

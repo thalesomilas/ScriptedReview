@@ -1,0 +1,40 @@
+[
+  {
+    "number": 7,
+    "state": "open",
+    "rule": {
+      "id": "js/sql-injection",
+      "severity": "error",
+      "description": "Database query built from user-controlled sources",
+      "help_uri": "https://codeql.github.com/codeql-query-help/javascript/js-sql-injection/",
+      "tags": ["security"]
+    },
+    "tool": { "name": "CodeQL", "version": "2.19.0" },
+    "most_recent_instance": {
+      "ref": "refs/pull/42/merge",
+      "state": "open",
+      "location": { "path": "src/db.js", "start_line": 18, "end_line": 18, "start_column": 5, "end_column": 40 },
+      "message": { "text": "This query depends on a user-provided value." }
+    },
+    "html_url": "https://github.com/example/shop/security/code-scanning/7"
+  },
+  {
+    "number": 8,
+    "state": "open",
+    "rule": {
+      "id": "js/unused-local-variable",
+      "severity": "none",
+      "description": "Unused local variable",
+      "help_uri": null,
+      "tags": ["maintainability"]
+    },
+    "tool": { "name": "CodeQL" },
+    "most_recent_instance": {
+      "ref": "refs/pull/42/merge",
+      "state": "open",
+      "location": { "path": "src/db.js", "start_line": 30, "end_line": 30 },
+      "message": { "text": "Unused variable tmp." }
+    },
+    "html_url": "https://github.com/example/shop/security/code-scanning/8"
+  }
+]

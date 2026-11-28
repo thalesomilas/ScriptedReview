@@ -1,7 +1,8 @@
 import { isReviewRecord, newRecordId, submissionsOf } from './record';
+import { isFindingId, mergeFindings } from './analysis';
 import { settingMarkdown } from './render';
 import type {
-  Anchor, AwaitResult, ReviewStatus, CheckItem, Disposable, EditOp, HumanEvent, ISession, Note, Posted, PrInfo, RejectReason, ReplyDraft,
+  AnalysisRun, AnalysisState, Anchor, AwaitResult, Finding, FindingInput, ReviewStatus, CheckItem, Disposable, EditOp, HumanEvent, ISession, Note, Posted, PrInfo, RejectReason, ReplyDraft,
   ReviewRecord, SessionChange, Setting, Step, StepInput, Submission, ThreadEventComment, Tour, TourInput, Verdict, VerdictDelta,
 } from './types';
 
@@ -32,6 +33,7 @@ interface Persisted {
   submissions?: Submission[];
   drafts?: ReplyDraft[];
   basedOn?: ReviewRecord['basedOn'];
+  analysis?: AnalysisState;
 }
 
 const CHECK_TEXT_MAX = 400;
@@ -51,6 +53,17 @@ function migrateTour(tour: Tour): Tour {
   return t;
 }
 
+/** A persisted analysis state with arrays and thread arrays; undefined when malformed. */
+function validAnalysis(a: unknown): AnalysisState | undefined {
+  if (typeof a !== 'object' || a === null) return undefined;
+  const x = a as Partial<AnalysisState>;
+  if (!Array.isArray(x.runs) || !Array.isArray(x.findings) || typeof x.headSha !== 'string') return undefined;
+  const findings = x.findings.filter((f) => typeof f === 'object' && f !== null && typeof f.id === 'string' && typeof f.anchor === 'object' && f.anchor !== null);
+  for (const f of findings) if (!Array.isArray(f.thread)) f.thread = [];
+  const seq = Math.max(typeof x.seq === 'number' ? x.seq : 0, ...findings.map((f) => Number(/^sa:(\d+)$/.exec(f.id)?.[1] ?? 0)));
+  return { headSha: x.headSha, seq, runs: x.runs, findings };
+}
+
 export class Session implements ISession {
   pr: PrInfo | undefined;
   tour: Tour | undefined;
@@ -64,6 +77,7 @@ export class Session implements ISession {
   private submissionList: Submission[] = [];
   private draftList: ReplyDraft[] = [];
   private basedOnValue: ReviewRecord['basedOn'];
+  private analysisState: AnalysisState | undefined;
   private recordCreatedAt: string | undefined;
   private completedAt: string | undefined;
   private finishedComplete = false; // the reviewer finished it as completed, possibly with open findings (DD-32)
@@ -128,6 +142,7 @@ export class Session implements ISession {
     this.submissionList = [];
     this.draftList = [];
     this.basedOnValue = undefined;
+    this.analysisState = undefined;
     this.recordId = undefined;
     this.recordCreatedAt = undefined;
     this.replayOf = undefined;
@@ -314,6 +329,7 @@ export class Session implements ISession {
   // ------------------------------------------------------------ human actions
 
   setVerdict(stepId: string, verdict: Exclude<Verdict, 'withdrawn' | 'modified'>, reason?: RejectReason): void {
+    if (isFindingId(stepId)) { this.judgeFinding(stepId, verdict, reason); return; }
     const step = this.getStep(stepId);
     if (!step || step.verdict === 'withdrawn') return;
     step.verdict = verdict;
@@ -326,6 +342,17 @@ export class Session implements ISession {
   }
 
   modify(stepId: string, body: string): void {
+    if (isFindingId(stepId)) {
+      const f = this.getFinding(stepId);
+      const t = body.trim();
+      if (!f || !t) return;
+      f.editedBody = t;
+      f.verdict = 'modified';
+      delete f.rejectReason;
+      this.touch();
+      this.emit({ kind: 'finding', id: stepId });
+      return;
+    }
     const step = this.getStep(stepId);
     if (!step || step.verdict === 'withdrawn') return;
     const text = body.trim();
@@ -339,6 +366,15 @@ export class Session implements ISession {
   }
 
   ask(targetId: string, text: string): void {
+    const finding = isFindingId(targetId) ? this.getFinding(targetId) : undefined;
+    if (finding) {
+      this.touch();
+      const at = this.iso();
+      finding.thread.push({ author: 'human', body: text, at });
+      this.enqueue({ type: 'question', stepId: targetId, text, at });
+      this.emit({ kind: 'finding', id: targetId });
+      return;
+    }
     const step = this.getStep(targetId);
     const note = step ? undefined : this.noteList.find((n) => n.id === targetId);
     if (!step && !note) return;
@@ -478,6 +514,13 @@ export class Session implements ISession {
 
   reply(targetId: string, body: string, assessment?: string): boolean {
     if (targetId.startsWith(GH)) return this.setDraft(targetId, body, assessment);
+    if (isFindingId(targetId)) {
+      const f = this.getFinding(targetId);
+      if (!f) return false;
+      f.thread.push({ author: 'llm', body, at: this.iso() });
+      this.emit({ kind: 'finding', id: targetId });
+      return true;
+    }
     const step = this.getStep(targetId);
     if (step) {
       step.thread.push({ author: 'llm', body, at: this.iso() });
@@ -494,7 +537,7 @@ export class Session implements ISession {
   // ------------------------------------------------------------ v1.3: review record, drafts, submissions (DD-35, DD-38, DD-39)
 
   get hasReview(): boolean {
-    return this.recordId !== undefined;
+    return this.recordId !== undefined || this.hasAnalysis();
   }
 
   get drafts(): readonly ReplyDraft[] {
@@ -569,7 +612,7 @@ export class Session implements ISession {
   }
 
   setPosted(itemId: string, posted: Posted): void {
-    const item: { posted?: Posted } | undefined = this.getStep(itemId) ?? this.noteList.find((n) => n.id === itemId);
+    const item: { posted?: Posted } | undefined = this.getStep(itemId) ?? this.noteList.find((n) => n.id === itemId) ?? this.getFinding(itemId);
     if (!item) return;
     this.ensureReview();
     item.posted = { ...posted };
@@ -586,6 +629,66 @@ export class Session implements ISession {
 
   markSubmitted(info: Submitted): void {
     if (info) this.addSubmission({ event: info.event, url: info.url, at: info.at });
+  }
+
+  // ------------------------------------------------------------ v1.4: static analysis (DD-49)
+
+  get analysis(): AnalysisState | undefined {
+    return this.analysisState;
+  }
+
+  get findings(): readonly Finding[] {
+    return this.analysisState?.findings ?? [];
+  }
+
+  getFinding(id: string): Finding | undefined {
+    return this.analysisState?.findings.find((f) => f.id === id);
+  }
+
+  private hasAnalysis(): boolean {
+    const a = this.analysisState;
+    return a !== undefined && (a.runs.length > 0 || a.findings.length > 0);
+  }
+
+  /** Verdict of one finding: no verdict delta and no event, but it counts as activity. */
+  private applyVerdict(f: Finding, verdict: Finding['verdict'], reason?: RejectReason): void {
+    f.verdict = verdict;
+    if (verdict === 'rejected' && reason) f.rejectReason = reason;
+    else delete f.rejectReason;
+    delete f.editedBody;
+  }
+
+  private judgeFinding(id: string, verdict: Finding['verdict'], reason?: RejectReason): void {
+    const f = this.getFinding(id);
+    if (!f) return;
+    this.applyVerdict(f, verdict, reason);
+    this.touch();
+    this.emit({ kind: 'finding', id });
+  }
+
+  setAnalysis(runs: AnalysisRun[], found: FindingInput[], mode: 'replace' | 'add'): void {
+    if (!this.pr) return;
+    this.analysisState = mergeFindings(this.analysisState, clone(runs), clone(found), mode, this.pr.headSha);
+    if (this.hasAnalysis()) this.ensureReview();
+    this.emit({ kind: 'analysis' });
+  }
+
+  setFindingVerdicts(ids: readonly string[], verdict: Exclude<Verdict, 'withdrawn' | 'modified'>, reason?: RejectReason): void {
+    let changed = false;
+    for (const id of ids) {
+      const f = this.getFinding(id);
+      if (!f) continue;
+      this.applyVerdict(f, verdict, reason);
+      changed = true;
+    }
+    if (!changed) return;
+    this.touch();
+    this.emit({ kind: 'analysis' });
+  }
+
+  clearAnalysis(): void {
+    this.analysisState = undefined;
+    this.emit({ kind: 'analysis' });
   }
 
   // ------------------------------------------------------------ completion
@@ -731,6 +834,7 @@ export class Session implements ISession {
     if (this.submissionList.length > 0) rec.submissions = this.submissionList;
     if (this.draftList.length > 0) rec.drafts = this.draftList;
     if (this.basedOnValue) rec.basedOn = this.basedOnValue;
+    if (this.hasAnalysis()) rec.analysis = this.analysisState;
     return clone(rec);
   }
 
@@ -747,6 +851,8 @@ export class Session implements ISession {
     this.submissionList = submissionsOf(data);
     this.draftList = Array.isArray(data.drafts) ? data.drafts : [];
     this.basedOnValue = data.basedOn;
+    const hadAnalysis = this.hasAnalysis();
+    this.analysisState = validAnalysis(data.analysis);
     this.events = [];
     this.reported.clear();
     this.doneSections.clear();
@@ -768,6 +874,7 @@ export class Session implements ISession {
     this.emit({ kind: 'tour' });
     this.emit({ kind: 'notes' });
     this.emit({ kind: 'drafts' });
+    if (hadAnalysis || this.hasAnalysis()) this.emit({ kind: 'analysis' });
   }
 
   // ------------------------------------------------------------ persistence
@@ -793,6 +900,7 @@ export class Session implements ISession {
       submissions: this.submissionList,
       drafts: this.draftList,
       basedOn: this.basedOnValue,
+      analysis: this.analysisState,
     };
     return JSON.parse(JSON.stringify(data));
   }
@@ -820,7 +928,8 @@ export class Session implements ISession {
     this.submissionList = submissionsOf({ submitted: d.submitted, submissions: d.submissions });
     this.draftList = Array.isArray(d.drafts) ? d.drafts : [];
     this.basedOnValue = d.basedOn;
-    const hasContent = this.tour || this.noteList.length > 0 || this.draftList.length > 0 || this.submissionList.length > 0 || this.basedOnValue;
+    this.analysisState = validAnalysis(d.analysis);
+    const hasContent = this.hasAnalysis() || this.tour || this.noteList.length > 0 || this.draftList.length > 0 || this.submissionList.length > 0 || this.basedOnValue;
     if (hasContent && !this.recordId) this.recordId = newRecordId(this.now());
     this.emit({ kind: 'pr' });
     this.emit({ kind: 'tour' });

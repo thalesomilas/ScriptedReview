@@ -280,6 +280,8 @@ export type SessionChange =
   | { kind: 'completed' }          // v1.2: the tour just became complete (live only, never on load/restore)
   | { kind: 'drafts' }             // v1.3: a Copilot reply draft was added, edited or removed
   | { kind: 'review' }             // v1.3: the review record came into being, or posted/submission/basedOn changed
+  | { kind: 'analysis' }           // v1.4: findings or runs were replaced, added or cleared (structure changed)
+  | { kind: 'finding'; id: string } // v1.4: verdict/thread/edit on one finding ("sa:<n>")
   | { kind: 'cleared' };
 
 export interface Disposable { dispose(): void }
@@ -359,6 +361,25 @@ export interface ISession {
   /** Records a submission; status becomes 'completed' (completedAt set if unset); emits 'review'. Replaces markSubmitted. */
   addSubmission(s: Submission): void;
 
+  // v1.4 static analysis (DD-49). Finding ids are "sa:<n>". setVerdict, modify, ask and reply accept them too:
+  // a finding verdict queues NO verdict delta and NO event; ask queues the usual 'question' event (stepId = "sa:<n>");
+  // reply adds an llm message to the finding's thread. Findings never count in openCount, complete or progress.
+  readonly analysis: AnalysisState | undefined;
+  readonly findings: readonly Finding[];
+  getFinding(id: string): Finding | undefined;
+  /**
+   * 'replace' (Run / Run Again): fingerprints reported again keep id, verdict, thread; pending ones not reported are
+   * removed; judged ones not reported stay with gone=true. runs replace the previous runs.
+   * 'add' (Import SARIF): new fingerprints are appended, known ones are left as they are; runs are appended.
+   * Needs an open PR. Sets analysis.headSha = pr.headSha. Calls ensureReview() when the result has a finding or a run.
+   * Emits 'analysis'. Findings must already be filtered and capped (core/analysis.ts).
+   */
+  setAnalysis(runs: AnalysisRun[], found: FindingInput[], mode: 'replace' | 'add'): void;
+  /** Bulk verdict (Accept All / Reject All of one tool). Unknown ids are ignored. Emits 'analysis' once. */
+  setFindingVerdicts(ids: readonly string[], verdict: Exclude<Verdict, 'withdrawn' | 'modified'>, reason?: RejectReason): void;
+  /** Removes every finding and run. Emits 'analysis'. */
+  clearAnalysis(): void;
+
   // agent loop
   awaitHuman(waitMs: number, token?: { isCancellationRequested: boolean; onCancellationRequested(cb: () => void): Disposable | void }): Promise<AwaitResult>;
 
@@ -408,6 +429,124 @@ export interface ReviewRecord {
   submissions?: Submission[];               // v1.3 (DD-38), oldest first
   drafts?: ReplyDraft[];                    // v1.3 (DD-39): Copilot reply drafts not posted yet
   basedOn?: { key: string; headSha: string }; // v1.3 (DD-42): this review covers the changes since that review
+  analysis?: AnalysisState;                 // v1.4 (DD-49): static-analysis runs and findings; optional, record stays v4
+}
+
+// ---------------------------------------------------------------- v1.4 static analysis (DD-45 … DD-52)
+
+export type FindingLevel = 'error' | 'warning' | 'note';
+export type FindingSource = 'local' | 'github' | 'sarif';
+
+/** Output formats understood by core/analysisParse.ts (DD-47). */
+export type AnalyzerFormat = 'sarif' | 'gcc' | 'tsc' | 'eslint-json' | 'cargo-json' | 'dart-json';
+
+/** One edit proposed by a tool. Lines and columns are 1-based; endColumn is exclusive. Used to build a whole-line suggestion. */
+export interface FindingEdit { startLine: number; startColumn: number; endLine: number; endColumn: number; text: string }
+
+/** A finding as parsed from a tool, before path normalisation, filtering and capping. */
+export interface RawFinding {
+  tool: string;            // "ruff", "clang-tidy", the check-run name, or the SARIF driver name
+  ruleId?: string;
+  level: FindingLevel;
+  message: string;         // plain text, untrusted
+  file: string;            // as the tool printed it (absolute, relative, ./, file://, backslashes) — normalised later
+  line: number;            // 1-based
+  endLine?: number;
+  column?: number;
+  helpUri?: string;        // kept only when http(s)
+  edits?: FindingEdit[];   // machine-applicable fix, when the tool gives one
+}
+
+/** A finding ready for the session: repository path, head-side anchor, fingerprint, optional whole-line suggestion. */
+export interface FindingInput {
+  fingerprint: string;     // tool|rule|file|line|message (core/analysis.fingerprintOf)
+  tool: string;
+  source: FindingSource;
+  ruleId?: string;
+  level: FindingLevel;
+  message: string;
+  anchor: Anchor;          // side 'head', file = repository-relative posix path
+  helpUri?: string;
+  suggestion?: string;     // replacement text for exactly anchor.line..(endLine ?? line), when the edits allow it
+}
+
+/** A static-analysis finding in the review (DD-49). Judged like an issue step; never part of the walk. */
+export interface Finding extends FindingInput {
+  id: string;              // "sa:<n>", never reused
+  verdict: Exclude<Verdict, 'withdrawn'>;
+  rejectReason?: RejectReason;
+  editedBody?: string;     // reviewer's text when verdict is 'modified'
+  thread: ThreadMessage[]; // asks and Copilot replies
+  posted?: Posted;
+  gone?: boolean;          // judged earlier, not reported by the latest Run Again
+}
+
+export type AnalysisRunStatus = 'ok' | 'failed' | 'skipped' | 'notFound' | 'unavailable' | 'cancelled';
+
+/** One tool or source of one run, shown as a row under "Static analysis" and in the report. */
+export interface AnalysisRun {
+  tool: string;            // preset or custom name, "GitHub checks", "GitHub code scanning", or the SARIF file name
+  source: FindingSource;
+  status: AnalysisRunStatus;
+  detail?: string;         // reason or note, e.g. "7 files differ from the PR head — check out feature/x to analyze them", "lines not checked"
+  reported: number;        // findings the tool reported for PR files (after path normalisation)
+  kept: number;            // findings stored after filter and caps
+  at: string;              // ISO time
+  durationMs?: number;
+}
+
+export interface AnalysisState {
+  headSha: string;         // the head the findings belong to
+  seq: number;             // highest finding number used
+  runs: AnalysisRun[];
+  findings: Finding[];
+}
+
+export type AnalysisFilter = 'added' | 'diffContext' | 'file';
+
+export interface AnalysisLimits {
+  filter: AnalysisFilter;  // default 'added'
+  minLevel: FindingLevel;  // default 'warning'
+  maxFindings: number;     // default 50
+  maxPerRule: number;      // default 5 (per tool + rule)
+}
+
+export const DEFAULT_ANALYSIS_LIMITS: AnalysisLimits = { filter: 'added', minLevel: 'warning', maxFindings: 50, maxPerRule: 5 };
+
+/** A preset or custom analyzer (DD-47). Data only; core/analysis.ts holds the built-in list. */
+export interface AnalyzerSpec {
+  name: string;
+  /** File extensions (with the dot, lower case). '*' matches every file. */
+  extensions: string[];
+  mode: 'stdin' | 'workspace';
+  /** workspace mode: 'files' passes the analyzed files; 'project' runs on the whole project and keeps PR files. */
+  scope?: 'files' | 'project';
+  /** Executable name looked up by the runner (e.g. 'ruff', 'cargo', 'java'); for npm tools the package name in npmPackage. */
+  command: string;
+  npmPackage?: string;     // e.g. 'eslint', 'typescript', '@biomejs/biome' (bin resolved from node_modules)
+  npmBin?: string;         // bin name inside the package when it has several (e.g. 'tsc')
+  /** Arguments with placeholders {file} {files} {fileList} {config} {jar} {pmdRuleset} {semgrepConfig}. */
+  args: string[];
+  format: AnalyzerFormat;
+  /** Repository-relative paths; the preset applies only if one exists (glob-free; first match wins and fills {config}). */
+  markers?: string[];
+  /** Executes code from the repository (config as code, build scripts): named in the consent (DD-48). */
+  runsRepoCode?: boolean;
+  /** Needs prwalker.analysis.paths.<name> to be set (e.g. checkstyle's jar). */
+  needsPath?: boolean;
+}
+
+/** Which analyzers apply to the open PR, and why the others do not (core/analysis.selectPresets). */
+export interface AnalyzerPlanItem {
+  spec: AnalyzerSpec;
+  files: string[];         // PR head paths (added/modified/renamed/copied, not deleted, not binary) matching the extensions
+  config?: string;         // the marker found, repository-relative
+}
+
+export interface AnalyzerPlan {
+  run: AnalyzerPlanItem[];
+  /** Presets whose marker exists but that cannot run (filled later by the runner when the executable is missing). */
+  skipped: Array<{ name: string; reason: string }>;
 }
 
 // ---------------------------------------------------------------- v1.3 GitHub review manager (DD-34 … DD-42)

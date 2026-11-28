@@ -53,6 +53,16 @@ export class LineMarks implements vscode.Disposable {
   private readonly noteType = otherType('prwalker.noteAccent');
   /** v1.3: GitHub threads (DD-36). */
   private readonly threadType = otherType('prwalker.threadAccent');
+  /** v1.4 (DD-50): static-analysis findings: a 2 px border and an overview-ruler mark; error-level ones also get a label. */
+  private readonly findingType = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    borderStyle: 'solid',
+    borderWidth: '0 0 0 2px',
+    borderColor: new vscode.ThemeColor('prwalker.analysisAccent'),
+    overviewRulerColor: new vscode.ThemeColor('prwalker.analysisAccent'),
+    overviewRulerLane: vscode.OverviewRulerLane.Right,
+  });
+  private readonly findingLabelType = vscode.window.createTextEditorDecorationType({});
   private threadSource: ((uri: vscode.Uri) => vscode.Range[]) | undefined;
   private readonly disposables: Array<{ dispose(): void }> = [];
   private timer: NodeJS.Timeout | undefined;
@@ -72,6 +82,8 @@ export class LineMarks implements vscode.Disposable {
     for (const t of this.types.values()) { t.current.dispose(); t.other.dispose(); }
     this.noteType.dispose();
     this.threadType.dispose();
+    this.findingType.dispose();
+    this.findingLabelType.dispose();
   }
 
   /** The GitHub controller tells which lines of a document carry a GitHub thread. */
@@ -126,6 +138,22 @@ export class LineMarks implements vscode.Disposable {
       editor.setDecorations(t.current, cur[k]);
       editor.setDecorations(t.other, other[k]);
     }
+    const marks: vscode.DecorationOptions[] = [];
+    const labels: vscode.DecorationOptions[] = [];
+    for (const f of session.findings) {
+      if (f.gone || !this.matches(editor, f.anchor.file, 'head')) continue;
+      const start = Math.max(0, f.anchor.line - 1);
+      const end = Math.max(start, (f.anchor.endLine ?? f.anchor.line) - 1);
+      marks.push({ range: new vscode.Range(start, 0, end, Number.MAX_SAFE_INTEGER) });
+      if (f.level === 'error') {
+        labels.push({
+          range: new vscode.Range(start, 0, start, Number.MAX_SAFE_INTEGER),
+          renderOptions: label(`  ◆ ${(f.ruleId ?? f.tool).slice(0, 40)}`, 'descriptionForeground', false),
+        });
+      }
+    }
+    editor.setDecorations(this.findingType, marks);
+    editor.setDecorations(this.findingLabelType, labels);
     editor.setDecorations(this.noteType, notes);
     editor.setDecorations(this.threadType, (this.threadSource?.(editor.document.uri) ?? []).map((range) => ({ range })));
   }

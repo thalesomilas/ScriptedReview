@@ -1,0 +1,6 @@
+src/c.c:7:3: style: Variable 'x' is assigned a value that is never used. [unreadVariable]
+src/c.c:12:5: error: Null pointer dereference: p [nullPointer]
+src/d.c:4:1: portability: Assigning a pointer to an integer of different size. [AssignmentIntegerToAddress]
+src/d.c:9:2: performance: Variable 'buf' is passed by value. [passedByValue]
+Checking src/c.c ...
+Checking src/d.c ...

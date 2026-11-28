@@ -1,0 +1,29 @@
+[
+  {
+    "path": "src/app.py",
+    "start_line": 3,
+    "end_line": 3,
+    "start_column": null,
+    "end_column": null,
+    "annotation_level": "failure",
+    "title": "F401",
+    "message": "'os' imported but unused",
+    "raw_details": ""
+  },
+  {
+    "path": "src/app.py",
+    "start_line": 10,
+    "end_line": 12,
+    "annotation_level": "warning",
+    "title": "",
+    "message": "Function is too complex (14 > 10)"
+  },
+  {
+    "path": "src/util.py",
+    "start_line": 4,
+    "end_line": 4,
+    "annotation_level": "notice",
+    "title": "naming",
+    "message": "Consider a shorter name"
+  }
+]
