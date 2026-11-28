@@ -24,7 +24,7 @@ import { prPageMarkdown, type EarlierReview } from './prPage';
 export interface UiParts {
   walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; changes: ChangesView; marks: LineMarks;
   inbox: InboxView; conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
-  analysis: AnalysisController; findings: FindingThreads;
+  analysis: AnalysisController; findings: FindingThreads; status: TourStatusBar;
 }
 
 export function activateUi(deps: ExtensionDeps): UiParts | undefined {
@@ -41,7 +41,6 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
     const docApi = registerContentProviders(deps, docs);
     const walker = new Walker(deps);
     const comments = new StepComments(deps);
-    const status = new TourStatusBar(deps);
     const writer = new RecordWriter(deps);
     const changes = new ChangesView(deps);
     const marks = new LineMarks(deps);
@@ -49,6 +48,7 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
     const analysis = new AnalysisController(deps);
     const inbox = new InboxView(deps, connection, seen, writer);
     const conversation = new GitHubThreads(deps, connection, seen, comments);
+    const status = new TourStatusBar(deps, conversation);
     const review = new ReviewView(deps, conversation, inbox);
     const scheduler = new RefreshScheduler(async (reason) => {
       const result = await inbox.run(reason);
@@ -76,7 +76,7 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
     context.subscriptions.push(comments, findings, status, writer, changes, marks, inbox, conversation, review, scheduler, connection);
 
     const actions = new PrActions(deps, { walker, comments, review, writer, inbox, connection });
-    const parts: UiParts = { walker, comments, review, writer, changes, marks, inbox, conversation, connection, scheduler, actions, analysis, findings };
+    const parts: UiParts = { walker, comments, review, writer, changes, marks, inbox, conversation, connection, scheduler, actions, analysis, findings, status };
     registerCommands(deps, parts);
     registerFind(deps, { connection, inbox, actions });
     registerSubmit(deps, changes.lines, { connection, inbox, scheduler, conversation });

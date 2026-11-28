@@ -17,13 +17,14 @@ export const handler: Handler = (deps, input) =>
       return `OK: draft created in thread ${r.stepId}; the reviewer edits and posts it. next: call prwalker_awaitHuman again.`;
     }
     const tour = deps.session.tour;
-    if (!tour && deps.session.notes.length === 0) return NO_TOUR;
+    if (!tour && deps.session.notes.length === 0 && deps.session.findings.length === 0) return NO_TOUR;
     if (bad) {
       return toolError("'stepId' and a non-empty 'body' are required.", "pass {stepId, body} using a step id or note id (e.g. 'n1') from the awaitHuman event.");
     }
     if (!deps.session.reply(r.stepId as string, (r.body as string).trim())) {
-      const ids = [...(tour?.steps ?? []).slice(0, 12).map((s) => s.id), ...deps.session.notes.map((n) => n.id)].join(', ');
-      return toolError(`unknown step or note '${r.stepId}'.`, `use one of: ${ids}${(tour?.steps.length ?? 0) > 12 ? ', …' : ''}.`);
+      const found = deps.session.findings.filter((f) => !f.gone).slice(0, 5).map((f) => f.id);
+      const ids = [...(tour?.steps ?? []).slice(0, 12).map((s) => s.id), ...deps.session.notes.map((n) => n.id), ...found].join(', ');
+      return toolError(`unknown step, note or finding '${r.stepId}'.`, `use one of: ${ids}${(tour?.steps.length ?? 0) > 12 ? ', …' : ''}.`);
     }
     return `OK: reply posted on ${r.stepId}. next: call prwalker_awaitHuman again.`;
   });

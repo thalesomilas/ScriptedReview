@@ -2,7 +2,7 @@
   "name": "prwalker",
   "displayName": "PRWalker",
   "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, static-analysis results on changed lines, one-key verdicts, live Q&A.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "prwalker",
   "license": "MIT",
   "private": true,
@@ -42,7 +42,7 @@
         "toolReferenceName": "prwalkerLoadPR",
         "displayName": "PRWalker: Load PR",
         "userDescription": "Fetch a PR/MR or ref range locally (read-only) and summarize changed files.",
-        "modelDescription": "Load a pull request (GitHub), merge request (GitLab) or any two git refs from the current workspace repository WITHOUT touching the working tree. Returns PR title/body, commits and a compact changed-file list (status, +/-, binary). Call this first. Then call prwalker_getDiff only for files you need. Then build a tour with prwalker_startTour.",
+        "modelDescription": "Load a pull request (GitHub), merge request (GitLab) or any two git refs from the current workspace repository WITHOUT touching the working tree. Returns PR title/body, commits and a compact changed-file list (status, +/-, binary). Call this first.",
         "canBeReferencedInPrompt": true,
         "icon": "$(git-pull-request)",
         "tags": [
@@ -109,7 +109,7 @@
         "toolReferenceName": "prwalkerStartTour",
         "displayName": "PRWalker: Start tour",
         "userDescription": "Show the review to the user as a guided walkthrough in the editor.",
-        "modelDescription": "Start the guided walkthrough the human follows in the editor. First give the 'setting' (domain, existingDesign, designChange: short, it becomes the overview step), then sections (acts) of steps (scenes) ordered by data flow/concern, not file order. Kinds: 'context' (explain code, <=60 words), 'issue' (finding: needs severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical/generated 'files'). Anchor context/issue/question steps to exact lines from prwalker_getDiff (side 'head' default, 'base' for deleted code). Validator caps: <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words; low-confidence minor/nit issues are rejected (drop them or ask). Skip what linters catch. On ERRORS fix all and call again. Then loop on prwalker_awaitHuman: answer questions with prwalker_reply, adapt with prwalker_editTour, stop at 'tourDone'.",
+        "modelDescription": "Start the guided walk the human follows in the editor. 'setting' (domain, existingDesign, designChange; short) becomes the overview step. Then sections (acts) of steps (scenes), ordered by data flow and concern, not file order. Kinds: 'context' (explains code, <=60 words), 'issue' (severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical or generated 'files'). Anchor to exact lines from prwalker_getDiff (side 'head' default, 'base' for deleted code). Default caps (ERRORS name the configured ones): <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words. Low-confidence minor/nit issues are rejected: drop them or ask. Skip what linters catch. On ERRORS fix all and call again.",
         "canBeReferencedInPrompt": true,
         "icon": "$(play)",
         "tags": [
@@ -391,7 +391,7 @@
         "toolReferenceName": "prwalkerReply",
         "displayName": "PRWalker: Reply in thread",
         "userDescription": "Answer the user's question inside the step's comment thread.",
-        "modelDescription": "Post a markdown reply into a comment thread in the editor. stepId is a step id, a note id (e.g. 'n1') or a GitHub thread id ('gh:...' from a 'thread' event). Use it to answer a 'question', 'note' or 'check' event from prwalker_awaitHuman so the answer appears next to the code. For 'gh:' threads the reply is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub. Put a short private verdict for the reviewer in 'assessment' (not posted). Keep it short (<=120 words); cite file:line.",
+        "modelDescription": "Post a short markdown reply (<=120 words; cite file:line) in an editor thread, to answer a 'question', 'note' or 'check' event from prwalker_awaitHuman. A reply to a 'gh:' thread is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub.",
         "canBeReferencedInPrompt": true,
         "icon": "$(comment)",
         "tags": [
@@ -403,7 +403,7 @@
           "properties": {
             "stepId": {
               "type": "string",
-              "description": "A step id, a note id such as 'n1', or a GitHub thread id such as 'gh:PRRT_abc'."
+              "description": "A step id, a note id such as 'n1', a finding id such as 'sa:3', or a GitHub thread id such as 'gh:PRRT_abc'."
             },
             "body": {
               "type": "string"
@@ -424,7 +424,7 @@
         "toolReferenceName": "prwalkerAwaitHuman",
         "displayName": "PRWalker: Wait for reviewer",
         "userDescription": "Wait until you ask a question, finish a section or finish the tour.",
-        "modelDescription": "Wait for the human walking the tour. Resolves on the next event: 'question' (human asks you about a step: answer with prwalker_reply), 'answer' (human answered your question step: reconsider dependent steps), 'note' (human commented on a line: answer with prwalker_reply on the note id), 'check' (human asks you to check the judged steps: answer each item on its step id, agree or explain why not), 'sectionDone', 'tourDone' (summarize accepted findings and stop), 'cancelled'. Also returns verdict changes (accepted/modified/rejected+reason/skipped) since the last call — adapt the remaining tour with prwalker_editTour (e.g. two 'nit' rejections => withdraw remaining nits; 'already-handled' => re-check similar steps). Every result ends with a 'next:' line — follow it (on 'timeout' it says to call again, or to stop polling if the human has been away long). waitSeconds=0 returns current state immediately.",
+        "modelDescription": "Wait for the human's next event in the tour. Returns it with the verdict changes since the last call (accepted, modified, rejected+reason, skipped). Adapt the remaining tour with prwalker_editTour: e.g. two 'nit' rejections => withdraw the remaining nits; 'already-handled' => re-check similar steps; never re-argue a rejected item. Every result ends with a 'next:' line that says what to do for its events (question, answer, note, check, thread, sectionDone, tourDone, cancelled, timeout): always follow it. waitSeconds=0 returns the current state at once.",
         "canBeReferencedInPrompt": true,
         "icon": "$(watch)",
         "tags": [

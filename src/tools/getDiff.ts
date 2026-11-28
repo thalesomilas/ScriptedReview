@@ -17,6 +17,7 @@ export const handler: Handler = (deps, input) =>
     const fd = await getFileDiff(git, pr, r.file, ctx);
     const cursor = typeof r.cursor === 'string' ? r.cursor : undefined;
     const file = normalizePath(r.file);
+    deps.session.noteRead(file);
     const findings = deps.session.findings.filter((f) => !f.gone && f.anchor.file === file);
     return formatFileDiff(fd, cursor, undefined, findings).text;
   });

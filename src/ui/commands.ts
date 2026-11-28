@@ -19,11 +19,13 @@ import { callCopilot, openChat } from './chat';
 import type { AnalysisController } from './analysis';
 import type { FindingThreads } from './analysisThreads';
 import type { Finding } from '../core/types';
+import type { Need } from '../core/queue';
+import type { TourStatusBar } from './statusBar';
 
 interface Parts {
   walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; inbox: InboxView;
   conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
-  analysis: AnalysisController; findings: FindingThreads;
+  analysis: AnalysisController; findings: FindingThreads; status: TourStatusBar;
 }
 
 interface AddNoteArgs { file: string; line: number; endLine?: number; side?: 'base' | 'head'; body: string }
@@ -36,7 +38,7 @@ function setContext(key: string, value: boolean): void {
 
 export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   const { session, log, context } = deps;
-  const { walker, comments, review, writer, inbox, conversation, connection, scheduler, actions, analysis, findings } = parts;
+  const { walker, comments, review, writer, inbox, conversation, connection, scheduler, actions, analysis, findings, status } = parts;
 
   // ---- context keys + auto-open on new tour
   let lastTourId = session.tour?.id;
@@ -129,6 +131,16 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     const s = session.tour?.steps.find((x) => x.verdict === 'pending' && (x.kind === 'issue' || (x.kind === 'question' && x.answer === undefined)));
     if (s) await walker.openStep(s);
   };
+  /** The item Next opened last; the next press opens the one after it, or the first when it was judged. */
+  let lastNeed: Need | undefined;
+  const openNext = async (q: Need[]): Promise<void> => {
+    const at = lastNeed ? q.findIndex((x) => x.kind === lastNeed!.kind && x.id === lastNeed!.id) : -1;
+    const n = q[at + 1] ?? q[0];
+    if (!n) return;
+    lastNeed = n;
+    if (n.kind === 'step') { const s = session.getStep(n.id); if (s) await walker.openStep(s); }
+    else await vscode.commands.executeCommand(n.kind === 'finding' ? 'prwalker.openFinding' : 'prwalker.openThread', n.id);
+  };
   const canSubmit = (): boolean => {
     const pr = session.pr;
     return !!pr && pr.spec.host === 'github' && !!pr.spec.number;
@@ -163,6 +175,8 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   };
   const atEnd = () => {
     if (session.complete) { void showCompletion(); return; }
+    const others = status.needs().filter((x) => x.kind !== 'step');
+    if (session.openCount === 0 && others.length > 0) { void openNext(others); return; }
     const captured = session.recordId;
     const n = session.openCount;
     const text = n > 0 ? `This was the last step. ${n} finding${n === 1 ? ' is' : 's are'} still open.` : 'This was the last step.';
@@ -208,7 +222,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (s) await walker.openStep(s);
   });
   reg('prwalker.next', async (arg?: unknown) => {
-    if (!session.tour) return;
+    if (!session.tour || session.tour.stale) { await openNext(status.needs()); return; }
     const id = stepIdArg(arg);
     if (id) session.setCurrent(id);
     await advance();

@@ -1,6 +1,6 @@
 # PRWalker — Requirements
 
-Status: v1.3 draft (review manager: inbox, GitHub conversation, archive) · 2026-11-22. Previous baselines: v1.2 (reviewer ergonomics, reviews in the repository), v1.1 (scenario, record, submission), v1.0.
+Status: v1.4 draft (static analysis: the team's analyzers and CI results on the changed lines) · 2026-11-22. Previous baselines: v1.3 (review manager: inbox, GitHub conversation, archive), v1.2 (reviewer ergonomics, reviews in the repository), v1.1 (scenario, record, submission), v1.0.
 
 ## 1. Problem
 

@@ -1,13 +1,15 @@
-import type { TourMode } from './types';
+import { DEFAULT_LIMITS } from './types';
+import type { Limits, TourMode } from './types';
 
 /**
  * `sinceReview` (v1.3, DD-42), e.g. "@1a2b3c4": this is a second round; the PR changed since the reviewer's earlier review.
  */
-export function playbookPrompt(args: { target: string; mode: TourMode; sinceReview?: string }): string {
+export function playbookPrompt(args: { target: string; mode: TourMode; sinceReview?: string; limits?: Limits }): string {
+  const L = args.limits ?? DEFAULT_LIMITS;
   const modeRule =
     args.mode === 'quick'
-      ? 'Mode quick: issues and questions only, at most 10 steps.'
-      : 'Mode full: also add short context steps that explain the code, up to 20 steps.';
+      ? `Mode quick: issues and questions only, at most ${Math.min(10, L.maxSteps)} steps.`
+      : `Mode full: also add short context steps that explain the code, up to ${L.maxSteps} steps.`;
   const round = args.sinceReview
     ? `\nThis is a second round: the PR changed since my earlier review ${args.sinceReview}. Review only the changes since then. The loadPR summary lists my unresolved threads (gh:<id> path:line): read the new code for each and suggest Resolve or a reply draft with #prwalkerReply on its gh: id.`
     : '';
@@ -24,7 +26,7 @@ Rules:
 - Open with the setting: domain, existing design, design change (each short; say if you inferred it).
 - Order sections by data flow and concern, not file order.
 - Use context steps, anchored to the lines, to explain code. They need no verdict.
-- Precision over recall: stay within the caps (20 steps, 10 issues, 3 questions, 100 words per body). Each finding has one consequence ('why'), one confidence and one 'verify' hint, plus severity and category.
+- Precision over recall: stay within the caps (${L.maxSteps} steps, ${L.maxIssues} issues, ${L.maxQuestions} questions, ${L.maxBodyWords} words per body). Each finding has one consequence ('why'), one confidence and one 'verify' hint, plus severity and category.
 - Do not flag what a linter or formatter would catch.
 - Turn uncertainty into a question instead of a low-confidence issue.
 - Collapse mechanical or generated changes into one 'skim' step.

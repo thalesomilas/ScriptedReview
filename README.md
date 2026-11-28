@@ -41,7 +41,7 @@ Tour content is git content pinned to commit SHAs (`prwalker-git:` URIs), so lin
 
 Every step has visible controls. You do not need a shortcut.
 
-- **Next** and **Previous** are in the status bar at the bottom (`← Previous`, the position such as `3/6 · 1 open`, and `Next →`). They are also in the title bar of the diff and in the links under each comment.
+- **Next** and **Previous** are in the status bar at the bottom (`← Previous`, the position such as `3/6 · 4 open`, and `Next →`). They are also in the title bar of the diff and in the links under each comment. The count includes open walk steps, pending analyzer findings, new GitHub replies and Copilot drafts, and Next goes through them in that order, with or without a walk.
 - **Judge a finding** with the links under its first comment: **Accept**, **Reject**, **Modify** or **Skip** for a finding; **Answer** for a question. Reject asks for a reason, such as false positive, nit or out of scope. Modify changes the text of the finding in place, with Save or Cancel.
 - **Ask Copilot** under any step asks the agent about that step. **Add my comment** adds your own comment on the step's lines.
 - The overview explains the walk in a short "How to walk" section.
@@ -54,6 +54,7 @@ The first time a review opens, PRWalker asks once whether to show the side bar's
 - Lines of other steps in the open file have a thin left border in their kind's colour and a short label such as `● 4/6`.
 - Lines with your own comment have a thin left border in the note colour (yellow).
 - The colours are theme colours. You can change them with `prwalker.issueAccent`, `prwalker.contextAccent`, `prwalker.questionAccent` and `prwalker.noteAccent`.
+- Files that Copilot did not read during a walk are marked ○ under **Files** and listed in the walk overview under **Not in this walk**.
 
 ### Your own comments
 
@@ -276,7 +277,7 @@ Keyboard shortcuts are optional. Each one has a visible button, and the shortcut
 
 Other commands: Review a PR…, Open Step, Answer Question…, Check with Copilot, Open Report, Finish Review, Close Review, Search Reviews…, Submit Review… (GitHub), Set GitLab Token….
 
-Views: **PRWalker** (the scenario: sections and steps), **PRWalker Changes** (changed files with `+a −d`, reviewed files marked) and **Reviews** (saved reviews). Changed lines are green on the head side and red on the base side.
+Views: **Review** (the walk, the changed files under **Files** with reviewed files marked, static analysis and the GitHub conversation) and **Reviews** (saved reviews). Changed lines are green on the head side and red on the base side.
 
 ## Settings
 
@@ -333,7 +334,7 @@ The integration test uses the cached VS Code in `.vscode-test/`, or the executab
 
 ## Status
 
-v1.3 (unreleased). See `CHANGELOG.md`. Out of scope for v1: an MCP server, applying suggestions, and learning across PRs. The requirements, design and architecture documents are `requirements.md`, `dd.md` and `arch42.md`. Traceability is in `docs/traceability.md`. A checklist for trying it with a real Copilot model is in `docs/manual-test.md`.
+v1.4.0. See `CHANGELOG.md`. Out of scope for v1: an MCP server, applying suggestions, and learning across PRs. The requirements, design and architecture documents are `docs/requirements.md`, `docs/dd.md` and `docs/arch42.md`. Traceability is in `docs/traceability.md`. A checklist for trying it with a real Copilot model is in `docs/manual-test.md`.
 
 ## Troubleshooting (Windows)
 

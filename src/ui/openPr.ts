@@ -7,6 +7,7 @@ import { loadPr } from '../core/loader';
 import { playbookPrompt } from '../core/playbook';
 import type { Host, InboxItem, LoadPrInput, PrInfo, PrLink, TourMode } from '../core/types';
 import { REPORT_FILE, deleteReview, loadReview } from '../state/reviewStore';
+import { getLimits } from '../tools/common';
 import { makeFetchMeta } from '../tools/loadPR';
 import { openChat } from './chat';
 import type { GitHubConnection } from './connection';
@@ -309,6 +310,6 @@ export class PrActions {
       ? (pr.webUrl && /^https?:\/\//i.test(pr.webUrl) ? pr.webUrl : prLabelOf(pr))
       : `${pr.spec.baseRef ?? 'the base'}..${pr.spec.headRef ?? pr.headSha}`;
     const since = session.basedOn ? `@${session.basedOn.headSha.slice(0, 7)}` : undefined;
-    await openChat(this.deps, playbookPrompt({ target, mode: pick.mode, ...(since ? { sinceReview: since } : {}) }));
+    await openChat(this.deps, playbookPrompt({ target, mode: pick.mode, limits: getLimits(), ...(since ? { sinceReview: since } : {}) }));
   }
 }

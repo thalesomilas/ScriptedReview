@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import type { ExtensionDeps } from '../extension';
-import { stepMarkdown } from '../core/render';
+import { coverageOf, stepMarkdown, type Coverage } from '../core/render';
 import type { ChangedFile, Finding, Note, PrInfo, Step } from '../core/types';
 import { cheapPlanNames } from './analysis';
 import type { SavedReview, InboxView } from './inbox';
@@ -58,6 +58,9 @@ export function findingIcon(f: Finding): { icon: string; color?: string } {
 }
 
 const FILE_ICONS: Record<string, string> = { added: 'diff-added', deleted: 'diff-removed', renamed: 'diff-renamed', modified: 'diff-modified' };
+const NO_FINDINGS: Record<Coverage | 'none', string> = {
+  none: 'no findings', walk: 'in the walk, no findings', read: 'Copilot read it, no step', unread: 'Copilot did not read its diff', unknown: 'not in the walk',
+};
 
 function words(text: string, max: number): string {
   const one = text.replace(/\s+/g, ' ').trim();
@@ -137,6 +140,12 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     return steps.every((s) => s.verdict !== 'pending' || (s.kind === 'question' && !!s.answer));
   }
 
+  /** 3.4: which files the walk covers; undefined without a walk. */
+  private coverage(): Map<string, Coverage> | undefined {
+    const { pr, tour } = this.deps.session;
+    return pr && tour ? coverageOf(pr.files, tour) : undefined;
+  }
+
   /** Tools that have at least one finding, in the order of their first finding. */
   private toolNames(): string[] {
     return [...new Set(this.deps.session.findings.map((f) => f.tool))];
@@ -166,6 +175,13 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     for (const f of pr?.files ?? []) {
       if (this.reviewed(f) === true) {
         entries.push([this.decorations.uri('file', f.path), { badge: '✓', color: new vscode.ThemeColor('testing.iconPassed'), tooltip: 'reviewed' }]);
+      }
+    }
+    const cov = this.coverage();
+    for (const f of pr?.files ?? []) {
+      const c = cov?.get(f.path);
+      if (c === 'unread' || c === 'unknown') {
+        entries.push([this.decorations.uri('file', f.path), { badge: '○', color: new vscode.ThemeColor('prwalker.attentionForeground'), tooltip: c === 'unread' ? 'Copilot did not read its diff' : 'not in the walk' }]);
       }
     }
     for (const p of this.threads.groups().open) {
@@ -310,7 +326,10 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         for (const f of pr.files) { const r = this.reviewed(f); if (r === undefined) continue; total++; if (r) done++; }
         const item = mk(`Files (${pr.files.length})`, vscode.TreeItemCollapsibleState.Collapsed);
         item.id = 'rv:files';
-        item.description = total ? `${done} reviewed` : undefined;
+        const cov = this.coverage();
+        const blind = cov ? [...cov.values()].filter((c) => c === 'unread' || c === 'unknown').length : 0;
+        const older = !!this.deps.session.tour && !this.deps.session.tour.readFiles;
+        item.description = [total ? `${done} reviewed` : '', blind ? `${blind} ${older ? 'not in the walk' : 'not read by Copilot'}` : ''].filter(Boolean).join(' · ') || undefined;
         item.iconPath = new vscode.ThemeIcon('files');
         item.contextValue = 'files';
         return item;
@@ -324,7 +343,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         const stat = f.binary ? 'binary' : `+${f.additions} −${f.deletions}`;
         item.description = `${stat}${dir && dir !== '.' ? ` · ${dir}` : ''}`;
         const r = this.reviewed(f);
-        item.tooltip = `${f.path}${f.oldPath ? ` (renamed from ${f.oldPath})` : ''}\n${f.status} · ${stat} · ${r === true ? 'reviewed' : r === false ? 'has pending findings' : 'no findings'}`;
+        item.tooltip = `${f.path}${f.oldPath ? ` (renamed from ${f.oldPath})` : ''}\n${f.status} · ${stat} · ${r === true ? 'reviewed' : r === false ? 'has pending findings' : NO_FINDINGS[this.coverage()?.get(f.path) ?? 'none']}`;
         item.iconPath = new vscode.ThemeIcon(FILE_ICONS[f.status] ?? 'diff-modified');
         item.resourceUri = this.decorations.uri('file', f.path);
         item.contextValue = 'file';

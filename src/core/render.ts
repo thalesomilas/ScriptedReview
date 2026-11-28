@@ -1,5 +1,5 @@
 // Pure markdown rendering for steps and overview. No vscode import.
-import type { PrInfo, Setting, Step, Tour, Verdict } from './types';
+import type { ChangedFile, PrInfo, Setting, Step, Tour, Verdict } from './types';
 
 const SEV_ICON: Record<string, string> = { blocker: '🔴', major: '🟠', minor: '🟡', nit: '⚪' };
 
@@ -200,6 +200,36 @@ export function settingMarkdown(s: Setting): string {
   ].join('\n\n');
 }
 
+export type Coverage = 'walk' | 'read' | 'unread' | 'unknown';
+
+/** 3.4: per changed file, whether a step covers it ('walk'), Copilot read its diff ('read'), did not ('unread'), or the walk does not record reads ('unknown'). */
+export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<string, Coverage> {
+  const walk = new Set(tour.steps.filter((s) => s.verdict !== 'withdrawn')
+    .flatMap((s) => [...(s.anchor ? [s.anchor.file] : []), ...(s.files ?? [])]));
+  const read = tour.readFiles && new Set(tour.readFiles);
+  const has = (set: Set<string>, f: ChangedFile) => set.has(f.path) || (!!f.oldPath && set.has(f.oldPath));
+  return new Map(files.map((f): [string, Coverage] =>
+    [f.path, has(walk, f) ? 'walk' : !read ? 'unknown' : has(read, f) ? 'read' : 'unread']));
+}
+
+const NOT_IN_WALK_LINES = 20;
+
+function notInWalk(pr: PrInfo, tour: Tour): string | undefined {
+  const cov = coverageOf(pr.files, tour);
+  const left = pr.files.filter((f) => { const c = cov.get(f.path); return c === 'unread' || c === 'unknown'; });
+  if (left.length === 0) return undefined;
+  const lines = (f: ChangedFile) => Math.max(0, f.additions) + Math.max(0, f.deletions);
+  const total = pr.files.reduce((n, f) => n + lines(f), 0);
+  const some = `${left.length} of ${pr.files.length} changed files (${left.reduce((n, f) => n + lines(f), 0)} of ${total} changed lines)`;
+  const read = [...cov.values()].filter((c) => c === 'read').length;
+  const head = tour.readFiles
+    ? `Copilot did not read the diff of ${some}. They are marked ○ under **Files**.${read ? ` Copilot read ${read} more and raised nothing.` : ''}`
+    : `No step covers ${some}. They are marked ○ under **Files**.`;
+  const list = left.slice(0, NOT_IN_WALK_LINES).map((f) => `- \`${f.path}\` +${Math.max(0, f.additions)} −${Math.max(0, f.deletions)}`);
+  if (left.length > NOT_IN_WALK_LINES) list.push(`and ${left.length - NOT_IN_WALK_LINES} more`);
+  return `## Not in this walk\n\n${head}\n\n${list.join('\n')}`;
+}
+
 export function overviewMarkdown(pr: PrInfo | undefined, tour: Tour): string {
   const out: string[] = [];
   out.push(`# ${sanitizeMarkdown(tour.title || pr?.title || 'Review')}`);
@@ -233,6 +263,8 @@ export function overviewMarkdown(pr: PrInfo | undefined, tour: Tour): string {
   if (skim.length) {
     out.push('## Skim\n\n' + skim.map((s) => `**${s.title}**\n\n` + (s.files ?? []).map((f) => `- \`${f}\``).join('\n')).join('\n\n'));
   }
+  const blind = pr && notInWalk(pr, tour);
+  if (blind) out.push(blind);
   out.push('## How to walk\n\nUse **Next** and **Previous** in the status bar at the bottom, in the title bar of the diff, or under each comment. Judge each finding with the links under it: **Accept**, **Reject**, **Modify** or **Skip**. To add your own comment on any line, click **Add Comment** in the title bar of the diff. When you are done, click **Finish Review**.');
   return out.join('\n\n');
 }

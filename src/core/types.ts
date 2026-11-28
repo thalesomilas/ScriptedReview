@@ -183,6 +183,7 @@ export interface Tour {
   steps: Step[];           // flat, in walk order
   createdAt: string;
   stale?: boolean;
+  readFiles?: string[];    // paths the agent read with getDiff; absent in older walks
 }
 
 // editTour operations

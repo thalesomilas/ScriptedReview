@@ -88,6 +88,7 @@ export class Session implements ISession {
   private doneSections = new Set<number>();
   private tourDoneFired = false;
   private reported = new Map<string, string>();
+  private readSet = new Set<string>(); // files the agent read with getDiff (3.4); copied into the walk as readFiles
   private waiter: Waiter | undefined;
   private lastActivity = 0; // ms epoch of the last human action; drives the idle hint in awaitHuman results
 
@@ -137,6 +138,7 @@ export class Session implements ISession {
   }
 
   private resetRecord(): void {
+    this.readSet.clear();
     this.noteList = [];
     this.noteSeq = 0;
     this.submissionList = [];
@@ -203,6 +205,7 @@ export class Session implements ISession {
       sections,
       steps,
       createdAt: this.iso(),
+      readFiles: [...this.readSet],
     };
     // A record that exists only because of notes or drafts is kept; a replaced tour starts a new record (v1.2).
     if (hadTour) { this.recordId = undefined; this.submissionList = []; }
@@ -211,6 +214,15 @@ export class Session implements ISession {
     this.ensureReview();
     this.emit({ kind: 'tour' });
     return this.tour;
+  }
+
+  /** 3.4: the agent read this file's diff. A walk that already records reads gains it once, and the overview refreshes. */
+  noteRead(file: string): void {
+    this.readSet.add(file);
+    const t = this.tour;
+    if (!t?.readFiles || t.readFiles.includes(file)) return;
+    t.readFiles.push(file);
+    this.emit({ kind: 'step', stepId: 'overview' });
   }
 
   private resetTourKeepWaiter(): void {
@@ -846,6 +858,7 @@ export class Session implements ISession {
     this.releaseWaiter('cancelled');
     this.pr = data.pr;
     this.tour = data.tour ? migrateTour(data.tour) : undefined;
+    this.readSet = new Set(this.tour?.readFiles ?? []);
     this.noteList = Array.isArray(data.notes) ? data.notes : [];
     this.noteSeq = this.maxNoteNumber();
     this.submissionList = submissionsOf(data);
@@ -912,6 +925,7 @@ export class Session implements ISession {
     this.releaseWaiter('cancelled');
     this.pr = d.pr;
     this.tour = d.tour ? migrateTour(d.tour) : undefined;
+    this.readSet = new Set(this.tour?.readFiles ?? []);
     this.noteList = Array.isArray(d.notes) ? d.notes : [];
     this.noteSeq = Math.max(typeof d.noteSeq === 'number' ? d.noteSeq : 0, this.maxNoteNumber());
     this.currentStepId = d.cursor;
