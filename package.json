@@ -1,8 +1,8 @@
 {
   "name": "prwalker",
   "displayName": "PRWalker",
-  "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, one-key verdicts, live Q&A.",
-  "version": "1.3.0",
+  "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, static-analysis results on changed lines, one-key verdicts, live Q&A.",
+  "version": "1.4.0",
   "publisher": "prwalker",
   "license": "MIT",
   "private": true,
@@ -19,7 +19,10 @@
     "pull request",
     "copilot",
     "llm",
-    "tour"
+    "tour",
+    "static analysis",
+    "linter",
+    "sarif"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -466,7 +469,7 @@
     "viewsWelcome": [
       {
         "view": "prwalker.reviews",
-        "contents": "Connect to GitHub to see review requests.\n[Connect to GitHub…](command:prwalker.connectGitHub)\n[Find a Pull Request…](command:prwalker.find)\nReviews you make are saved in .pr.",
+        "contents": "Review a local branch or a pull request. GitHub is optional: no connection is needed to walk and comment on your branches.\n[Review a Branch or PR…](command:prwalker.find)\nConnect to GitHub to see review requests and to submit reviews.\n[Connect to GitHub…](command:prwalker.connectGitHub)\nReviews you make are saved in .pr.",
         "when": "!prwalker.github.connected"
       }
     ],
@@ -781,6 +784,52 @@
         "title": "Discard",
         "icon": "$(trash)",
         "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.runAnalysis",
+        "title": "Run Static Analysis…",
+        "category": "PRWalker",
+        "icon": "$(play)"
+      },
+      {
+        "command": "prwalker.importSarif",
+        "title": "Import SARIF…",
+        "category": "PRWalker",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "prwalker.clearAnalysis",
+        "title": "Clear Static Analysis",
+        "category": "PRWalker",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "prwalker.acceptAllFindings",
+        "title": "Accept All",
+        "category": "PRWalker",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "prwalker.rejectAllFindings",
+        "title": "Reject All…",
+        "category": "PRWalker",
+        "icon": "$(close-all)"
+      },
+      {
+        "command": "prwalker.openFinding",
+        "title": "Open Finding",
+        "category": "PRWalker"
+      },
+      {
+        "command": "prwalker.openRuleDocs",
+        "title": "Open Rule Documentation",
+        "category": "PRWalker",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "prwalker.resetAnalysisConsent",
+        "title": "Reset Analyzer Consent",
+        "category": "PRWalker"
       }
     ],
     "menus": {
@@ -901,6 +950,51 @@
           "command": "prwalker.draftReply",
           "when": "view == prwalker.review && viewItem =~ /\\bthread\\b/",
           "group": "navigation@2"
+        },
+        {
+          "command": "prwalker.runAnalysis",
+          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.importSarif",
+          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.clearAnalysis",
+          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/ && viewItem =~ /\\bhasRuns\\b/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "prwalker.acceptAllFindings",
+          "when": "view == prwalker.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.rejectAllFindings",
+          "when": "view == prwalker.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.accept",
+          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "group": "verdict@1"
+        },
+        {
+          "command": "prwalker.reject",
+          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "group": "verdict@2"
+        },
+        {
+          "command": "prwalker.skip",
+          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "group": "verdict@3"
+        },
+        {
+          "command": "prwalker.openRuleDocs",
+          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/ && viewItem =~ /\\bdocs\\b/",
+          "group": "docs@1"
         }
       ],
       "comments/commentThread/title": [
@@ -943,6 +1037,31 @@
           "command": "prwalker.unresolveThread",
           "when": "commentController == prwalker-github && commentThread == ghResolved",
           "group": "inline@1"
+        },
+        {
+          "command": "prwalker.accept",
+          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.reject",
+          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.modify",
+          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "group": "inline@3"
+        },
+        {
+          "command": "prwalker.skip",
+          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "group": "inline@4"
+        },
+        {
+          "command": "prwalker.openRuleDocs",
+          "when": "commentController == prwalker-analysis && commentThread =~ /\\bdocs\\b/",
+          "group": "inline@5"
         }
       ],
       "comments/commentThread/context": [
@@ -974,6 +1093,11 @@
         {
           "command": "prwalker.postReply",
           "when": "commentController == prwalker-github",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.askReply",
+          "when": "commentController == prwalker-analysis",
           "group": "inline@1"
         }
       ],
@@ -1033,6 +1157,16 @@
         {
           "command": "prwalker.cancelDraftEdit",
           "when": "commentController == prwalker-github && comment == ghDraftEditing",
+          "group": "inline@2"
+        },
+        {
+          "command": "prwalker.saveEdit",
+          "when": "commentController == prwalker-analysis && comment == editing",
+          "group": "inline@1"
+        },
+        {
+          "command": "prwalker.cancelEdit",
+          "when": "commentController == prwalker-analysis && comment == editing",
           "group": "inline@2"
         }
       ],
@@ -1290,6 +1424,34 @@
         {
           "command": "prwalker.setGitLabToken",
           "when": "true"
+        },
+        {
+          "command": "prwalker.runAnalysis",
+          "when": "prwalker.hasPr"
+        },
+        {
+          "command": "prwalker.importSarif",
+          "when": "prwalker.hasPr"
+        },
+        {
+          "command": "prwalker.clearAnalysis",
+          "when": "prwalker.hasAnalysis"
+        },
+        {
+          "command": "prwalker.acceptAllFindings",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.rejectAllFindings",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.openFinding",
+          "when": "false"
+        },
+        {
+          "command": "prwalker.openRuleDocs",
+          "when": "false"
         }
       ]
     },
@@ -1423,6 +1585,172 @@
           "type": "boolean",
           "default": true,
           "description": "Show the number of review requests and new replies as a badge on the PRWalker icon."
+        },
+        "prwalker.analysis.tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ruff",
+              "eslint",
+              "biome",
+              "tsc",
+              "clang-tidy",
+              "cppcheck",
+              "clippy",
+              "pmd",
+              "checkstyle",
+              "dart",
+              "semgrep"
+            ]
+          },
+          "default": [
+            "ruff",
+            "eslint",
+            "biome",
+            "tsc",
+            "clang-tidy",
+            "cppcheck",
+            "clippy",
+            "pmd",
+            "checkstyle",
+            "dart",
+            "semgrep"
+          ],
+          "markdownDescription": "Built-in analyzers that **Run Static Analysis** may use. An analyzer runs only when the PR changes files it handles, its config file exists (if it needs one) and it is installed. PRWalker bundles no analyzer."
+        },
+        "prwalker.analysis.filter": {
+          "type": "string",
+          "enum": [
+            "added",
+            "diffContext",
+            "file"
+          ],
+          "default": "added",
+          "enumDescriptions": [
+            "Only findings on added or changed lines.",
+            "Findings anywhere in the changed hunks, including context lines.",
+            "Findings anywhere in a changed file."
+          ],
+          "description": "Which findings of a changed file are shown."
+        },
+        "prwalker.analysis.minLevel": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "note"
+          ],
+          "default": "warning",
+          "description": "Lowest level of finding that is shown."
+        },
+        "prwalker.analysis.maxFindings": {
+          "type": "number",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Most findings kept per review, errors first."
+        },
+        "prwalker.analysis.maxPerRule": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Most findings kept per tool and rule."
+        },
+        "prwalker.analysis.timeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 5,
+          "maximum": 1800,
+          "description": "Time limit for one analyzer run."
+        },
+        "prwalker.analysis.github": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also read the results CI already produced on GitHub (check-run annotations and code-scanning alerts) when Run Static Analysis runs on a GitHub PR."
+        },
+        "prwalker.analysis.pmdRuleset": {
+          "type": "string",
+          "default": "rulesets/java/quickstart.xml",
+          "description": "PMD ruleset passed with -R."
+        },
+        "prwalker.analysis.paths": {
+          "type": "object",
+          "scope": "machine",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "markdownDescription": "Where an analyzer is installed, by name (for example `{\"ruff\": \"C:/tools/ruff.exe\", \"checkstyle\": \"C:/tools/checkstyle-10-all.jar\", \"pmd\": \"C:/tools/pmd-bin-7\"}`). A `.jar` runs with `java -jar`, a `.js` file with Node, a PMD folder with `java -cp <folder>/lib/*`. `.cmd`, `.bat` and `.ps1` files are never run. User settings only."
+        },
+        "prwalker.analysis.custom": {
+          "type": "array",
+          "scope": "machine",
+          "default": [],
+          "markdownDescription": "Your own analyzers. Each runs without a shell; placeholders `{file}`, `{files}`, `{fileList}` and `{config}`. User settings only.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "command",
+              "mode",
+              "format",
+              "extensions"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Shown as the author of its findings."
+              },
+              "command": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "description": "Executable followed by its arguments."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "stdin",
+                  "workspace"
+                ],
+                "description": "stdin: the PR head content is piped in, once per file. workspace: the tool reads the working tree."
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "files",
+                  "project"
+                ],
+                "default": "files"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "sarif",
+                  "gcc",
+                  "tsc",
+                  "eslint-json",
+                  "cargo-json",
+                  "dart-json"
+                ]
+              },
+              "extensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "File extensions such as \".py\", or \"*\"."
+              },
+              "marker": {
+                "type": "string",
+                "description": "Repository file that must exist, for example a config file. Fills {config}."
+              }
+            }
+          }
         }
       }
     },
@@ -1507,6 +1835,15 @@
           "light": "#00796b",
           "highContrast": "#00ffd0"
         }
+      },
+      {
+        "id": "prwalker.analysisAccent",
+        "description": "Accent of static-analysis findings in the diff.",
+        "defaults": {
+          "dark": "#f48fb1",
+          "light": "#c2185b",
+          "highContrast": "#ff80c0"
+        }
       }
     ]
   },
@@ -1517,7 +1854,7 @@
     "test": "node scripts/vitest.mjs run",
     "test:integration": "node esbuild.mjs && node esbuild.mjs --tests && node scripts/run-integration.mjs",
     "check": "npm run typecheck && npm run build && npm run test",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package --no-dependencies && node scripts/checkVsix.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

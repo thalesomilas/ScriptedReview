@@ -448,7 +448,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
         const item = new vscode.TreeItem('Connect to GitHub…', vscode.TreeItemCollapsibleState.None);
         item.id = 'inbox:connect';
         item.iconPath = new vscode.ThemeIcon('github');
-        item.description = 'to see review requests';
+        item.description = 'optional · to see review requests and submit';
         item.command = { command: 'prwalker.connectGitHub', title: 'Connect to GitHub' };
         item.contextValue = 'connect';
         return item;

@@ -68,7 +68,7 @@ export const handler: Handler = (deps, input) =>
     if (deps.session.basedOn) {
       try { threads = await deps.openThreadsForSummary?.(); } catch { threads = undefined; }
     }
-    return formatPrSummary(pr, undefined, { threads });
+    return formatPrSummary(pr, undefined, { threads, findings: deps.session.findings.filter((f) => !f.gone) });
   });
 
 export const prepareInvocation: Prepare = (input) => {

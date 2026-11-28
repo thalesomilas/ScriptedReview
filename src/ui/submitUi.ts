@@ -3,7 +3,7 @@ import type { ExtensionDeps } from '../extension';
 import { matchPosted } from '../core/conversation';
 import { suggestOutcome } from '../core/outcome';
 import { buildReviewPayload, parseRemoteSlug } from '../core/submit';
-import type { Note, PrLink, ReviewEvent, Step } from '../core/types';
+import type { Finding, Note, PrLink, ReviewEvent, Step } from '../core/types';
 import { listReviewComments } from '../host/githubWrite';
 import type { DiffLineCache, LineSets } from './changes';
 import type { GitHubConnection } from './connection';
@@ -20,9 +20,10 @@ const DETAIL: Record<ReviewEvent, string> = {
 };
 
 /** Items of the open review that Submit would post: accepted or modified findings and own comments that are not on GitHub yet. */
-export function readyCount(session: { tour?: { steps: readonly Step[] }; notes: readonly Note[] }): number {
+export function readyCount(session: { tour?: { steps: readonly Step[] }; notes: readonly Note[]; findings?: readonly Finding[] }): number {
   const findings = (session.tour?.steps ?? []).filter((s) => s.kind === 'issue' && !s.posted && s.anchor && (s.verdict === 'accepted' || s.verdict === 'modified')).length;
-  return findings + session.notes.filter((n) => !n.posted).length;
+  const analyzer = (session.findings ?? []).filter((f) => !f.posted && !f.gone && (f.verdict === 'accepted' || f.verdict === 'modified')).length;
+  return findings + analyzer + session.notes.filter((n) => !n.posted).length;
 }
 
 export interface SubmitParts { connection: GitHubConnection; inbox: InboxView; scheduler: RefreshScheduler; conversation: GitHubThreads }
@@ -74,7 +75,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
       return !!s && (side === 'base' ? s.base : s.head).has(line);
     };
     // The record is not created yet: nothing is written if the reviewer cancels.
-    const rec = { tour: session.tour, notes: [...session.notes], pr } as unknown as Parameters<typeof buildReviewPayload>[0];
+    const rec = { tour: session.tour, notes: [...session.notes], pr, analysis: session.analysis } as unknown as Parameters<typeof buildReviewPayload>[0];
     const preview = buildReviewPayload(rec, { event: 'COMMENT', lineInDiff });
 
     // 1. Outcome (the suggestion first).
@@ -102,6 +103,9 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
     const out: string[] = [
       `# Review preview: ${where} (${link.owner}/${link.repo})`, '',
       `Outcome: **${LABEL[event]}**`, '',
+      ...(payload.counts.findings > 0
+        ? [`Analyzer findings: ${payload.counts.findings} posted${payload.counts.skippedFindings ? `, ${payload.counts.skippedFindings} not posted (pending, rejected, skipped or no longer reported)` : ''}`, '']
+        : []),
       '## Review text', '', body || '_(empty)_', '',
       `## Comments (${payload.comments.length})`, '',
     ];
@@ -118,7 +122,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
 
     const n = payload.comments.length;
     const ok = await vscode.window.showWarningMessage(
-      `Post review to ${where}: ${LABEL[event]}, ${n} comment${n === 1 ? '' : 's'}?`,
+      `Post review to ${where}: ${LABEL[event]}, ${n} comment${n === 1 ? '' : 's'}${payload.counts.findings > 0 ? ` (${payload.counts.findings} from static analysis)` : ''}?`,
       { modal: true, detail: `${link.owner}/${link.repo}. This posts to GitHub under your account.` }, 'Post Review');
     if (ok !== 'Post Review') return;
     const earlier = session.submissions[session.submissions.length - 1];

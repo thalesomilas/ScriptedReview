@@ -33,7 +33,7 @@ const payload: ReviewPayload = {
   items: [],
   comments: [{ path: 'src/a.ts', line: 10, side: 'RIGHT', body: 'Fix it' }],
   moved: [],
-  counts: { comments: 1, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0 },
+  counts: { comments: 1, moved: 0, skippedRejected: 0, skippedOpen: 0, questions: 0, notes: 0, findings: 0, skippedFindings: 0 },
 };
 
 function input(over: Partial<SubmitInput> = {}): SubmitInput {

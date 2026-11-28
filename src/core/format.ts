@@ -1,6 +1,6 @@
 import { submissionsOf } from './record';
 import type {
-  Anchor, AwaitResult, ChangedFile, FileDiff, FileStatus, HumanEvent, Note, Posted, PrInfo, ReviewEvent, ReviewRecord, Step, Tour, ValidationIssue, ValidationResult,
+  Anchor, AwaitResult, ChangedFile, FileDiff, FileStatus, Finding, HumanEvent, Note, Posted, PrInfo, ReviewEvent, ReviewRecord, Step, Tour, ValidationIssue, ValidationResult,
 } from './types';
 
 const STATUS_LETTER: Record<FileStatus, string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', copied: 'C', typechange: 'T' };
@@ -46,10 +46,41 @@ function fileLines(files: ChangedFile[]): string[] {
 export interface PrSummaryOptions {
   /** The reviewer's unresolved GitHub threads, for a "changes since your review" round (DD-42). */
   threads?: Array<{ id: string; path: string; line?: number; text: string }>;
+  /** v1.4 (DD-51): the review's analyzer findings; gone ones are not counted. */
+  findings?: readonly Finding[];
 }
 
 const THREADS_SHOWN = 10;
 const THREAD_WORDS = 30;
+
+const ANALYSIS_TOOLS_SHOWN = 4;
+const TRAILER_MAX = 30;
+const TRAILER_MESSAGE = 120;
+
+/** DD-51: one line (under 200 characters) telling the agent that analyzer findings exist and must not be repeated. */
+function analysisLine(findings: readonly Finding[]): string {
+  const live = findings.filter((f) => !f.gone);
+  if (live.length === 0) return '';
+  const per = new Map<string, number>();
+  for (const f of live) per.set(f.tool, (per.get(f.tool) ?? 0) + 1);
+  const sorted = [...per].sort((a, b) => b[1] - a[1]);
+  const shown = sorted.slice(0, ANALYSIS_TOOLS_SHOWN).map(([t, n]) => `${t.slice(0, 20)} ${n}`);
+  if (sorted.length > ANALYSIS_TOOLS_SHOWN) shown.push(`+${sorted.length - ANALYSIS_TOOLS_SHOWN} more`);
+  return `analysis: ${live.length} finding${live.length === 1 ? '' : 's'} on changed lines (${shown.join(', ')}); prwalker_getDiff lists them per file. The reviewer judges them separately: do not repeat them as issues.`;
+}
+
+/** DD-51: "analysis:" and one line per finding of the file, at most 30, messages cut to 120 characters. */
+function analysisTrailer(findings: readonly Finding[]): string {
+  const live = findings.filter((f) => !f.gone);
+  if (live.length === 0) return '';
+  const lines = [...live].sort((a, b) => a.anchor.line - b.anchor.line).slice(0, TRAILER_MAX).map((f) => {
+    const msg = f.message.replace(/\s+/g, ' ').trim();
+    const shown = msg.length > TRAILER_MESSAGE ? `${msg.slice(0, TRAILER_MESSAGE - 1)}…` : msg;
+    return `${f.id} L${f.anchor.line} ${f.level} ${f.tool}${f.ruleId ? ` ${f.ruleId}` : ''} — ${shown} [${f.verdict}]`;
+  });
+  if (live.length > TRAILER_MAX) lines.push(`… ${live.length - TRAILER_MAX} more`);
+  return `\nanalysis:\n${lines.join('\n')}`;
+}
 
 export function formatPrSummary(pr: PrInfo, maxFiles = 300, opts: PrSummaryOptions = {}): string {
   const add = pr.files.reduce((n, f) => n + Math.max(0, f.additions), 0);
@@ -87,6 +118,8 @@ export function formatPrSummary(pr: PrInfo, maxFiles = 300, opts: PrSummaryOptio
     }
     if (threads.length > THREADS_SHOWN) out.push(`- … ${threads.length - THREADS_SHOWN} more`);
   }
+  const analysis = analysisLine(opts.findings ?? []);
+  if (analysis) out.push(analysis);
   out.push("next: prwalker_getDiff{file} for the files you need (binary files have no diff), then prwalker_startTour.");
   return out.join('\n');
 }
@@ -104,7 +137,7 @@ function renderDiffLines(fd: FileDiff): string[] {
   return out;
 }
 
-export function formatFileDiff(fd: FileDiff, cursor?: string, pageLines = 400): { text: string; nextCursor?: string } {
+export function formatFileDiff(fd: FileDiff, cursor?: string, pageLines = 400, findings?: readonly Finding[]): { text: string; nextCursor?: string } {
   let start = 0;
   if (cursor !== undefined && cursor !== '') {
     const m = /^L(\d+)$/.exec(cursor);
@@ -119,7 +152,8 @@ export function formatFileDiff(fd: FileDiff, cursor?: string, pageLines = 400): 
   const end = start + page.length;
   const next = end < all.length ? `L${end}` : undefined;
   const tail = next ? `\n… more: call prwalker_getDiff again with cursor "${next}" (lines ${end + 1}-${all.length} of ${all.length})` : '';
-  return { text: `${head}${start ? ` (continued from line ${start + 1})` : ''}\n${page.join('\n')}${tail}`, nextCursor: next };
+  const trailer = start === 0 && findings ? analysisTrailer(findings) : '';
+  return { text: `${head}${start ? ` (continued from line ${start + 1})` : ''}\n${page.join('\n')}${tail}${trailer}`, nextCursor: next };
 }
 
 function issueLines(label: string, items: ValidationIssue[]): string[] {
@@ -151,7 +185,10 @@ function excerpt(text: string, max = QUESTION_WORDS): string {
   return words.length > max ? `${words.slice(0, max).join(' ')}…` : words.join(' ');
 }
 
-function questionLine(e: Extract<HumanEvent, { type: 'question' }>, step: Step | undefined, note: Note | undefined): string {
+function questionLine(e: Extract<HumanEvent, { type: 'question' }>, step: Step | undefined, note: Note | undefined, finding?: Finding): string {
+  if (finding) {
+    return `- question ${finding.id} ${finding.tool}${finding.ruleId ? ` ${finding.ruleId}` : ''} ${finding.level} ${anchorText(finding.anchor)} — ${excerpt(finding.message)}: ${e.text}`;
+  }
   if (step) {
     const about = [step.question ? `asked: ${step.question.text}` : '', excerpt(step.editedBody ?? step.body)].filter(Boolean).join(' | ');
     return `- question on ${e.stepId}${where(step)} [${step.kind}: ${about}]: ${e.text}`;
@@ -160,11 +197,11 @@ function questionLine(e: Extract<HumanEvent, { type: 'question' }>, step: Step |
   return `- question on ${e.stepId}: ${e.text}`;
 }
 
-function eventLine(e: HumanEvent, tour?: Tour, notes: readonly Note[] = []): string {
+function eventLine(e: HumanEvent, tour?: Tour, notes: readonly Note[] = [], findings: readonly Finding[] = []): string {
   const step = (id: string) => tour?.steps.find((s) => s.id === id);
   switch (e.type) {
     case 'question':
-      return questionLine(e, step(e.stepId), notes.find((n) => n.id === e.stepId));
+      return questionLine(e, step(e.stepId), notes.find((n) => n.id === e.stepId), findings.find((f) => f.id === e.stepId));
     case 'answer': {
       const s = step(e.stepId);
       return `- answer to ${e.stepId}${where(s)}${s?.question ? ` [asked: ${s.question.text}]` : ''}: ${e.text}`;
@@ -199,6 +236,8 @@ export interface AwaitFormatOptions {
   maxIdleSeconds?: number;
   /** The reviewer's notes, so a question on a note can show the note's anchor and text. */
   notes?: readonly Note[];
+  /** v1.4: the analyzer findings, so a question on an sa: id names the tool, rule, level, anchor and message. */
+  findings?: readonly Finding[];
 }
 
 function nextAction(r: AwaitResult, opts: AwaitFormatOptions): string {
@@ -224,7 +263,7 @@ function nextAction(r: AwaitResult, opts: AwaitFormatOptions): string {
 export function formatAwait(r: AwaitResult, tour?: Tour, opts: AwaitFormatOptions = {}): string {
   const p = r.progress;
   const out = [`event: ${r.event} | judged ${p.judged}/${p.total}${p.currentStepId ? ` | current ${p.currentStepId}` : ''}`];
-  if (r.events.length) out.push('events:', ...r.events.map((e) => eventLine(e, tour, opts.notes)));
+  if (r.events.length) out.push('events:', ...r.events.map((e) => eventLine(e, tour, opts.notes, opts.findings)));
   if (r.verdicts.length) {
     out.push('verdicts:');
     for (const v of r.verdicts) out.push(`- ${v.stepId} ${v.verdict}${v.reason ? `(${v.reason})` : ''}`);
@@ -278,6 +317,34 @@ const isOpen = (s: Step): boolean => s.verdict === 'pending' && (s.kind === 'iss
 
 function titleLine(s: Step): string {
   return `- **${s.title}**${s.anchor ? ` ${loc(s)}` : ''}`;
+}
+
+const RUN_LABEL: Record<string, string> = { ok: 'ok', failed: 'failed', skipped: 'skipped', notFound: 'not found', unavailable: 'unavailable', cancelled: 'cancelled' };
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** DD-52: the "Static analysis" section of the report: one line per run, then the findings grouped by verdict. */
+function analysisMd(rec: ReviewRecord): string[] {
+  const a = rec.analysis;
+  if (!a || (a.runs.length === 0 && a.findings.length === 0)) return [];
+  const out: string[] = ['', `## Static analysis`, ''];
+  for (const r of a.runs) {
+    out.push(`- ${r.tool} (${r.source}): ${RUN_LABEL[r.status] ?? r.status} · ${r.reported} reported, ${r.kept} kept${r.detail ? ` — ${oneLine(r.detail)}` : ''}`);
+  }
+  const groups: Array<[string, Finding['verdict']]> = [['Accepted', 'accepted'], ['Modified', 'modified'], ['Rejected', 'rejected'], ['Skipped', 'skipped'], ['Pending', 'pending']];
+  for (const [title, verdict] of groups) {
+    const list = a.findings.filter((f) => f.verdict === verdict);
+    if (list.length === 0) continue;
+    out.push('', `### ${title} (${list.length})`, '');
+    for (const f of list) {
+      const head = `- \`${f.anchor.file}:${f.anchor.line}\` **${f.tool}${f.ruleId ? ` ${f.ruleId}` : ''}** (${f.level}) — ${oneLine(verdict === 'modified' && f.editedBody ? f.editedBody : f.message)}`;
+      const extra = (verdict === 'rejected' && f.rejectReason ? ` (${f.rejectReason})` : '') + (f.gone ? ' _(no longer reported)_' : '');
+      out.push(head + extra + postedLink(f.posted));
+    }
+  }
+  return out;
 }
 
 /**
@@ -349,6 +416,7 @@ export function reportMarkdown(rec: ReviewRecord, key?: string): string {
     out.push('', `## Rejected (${rejected.length})`, '');
     for (const [reason, steps] of byReason) out.push(`- ${reason} (${steps.length}): ${steps.map((s) => s.title).join('; ')}`);
   }
+  out.push(...analysisMd(rec));
   if (context.length) {
     out.push('', `## Context read (${read}/${context.length})`, '');
     for (const s of context) out.push(`- ${s.visited ? '✓ ' : ''}${s.title}${s.anchor ? ` — ${loc(s)}` : ''}`);

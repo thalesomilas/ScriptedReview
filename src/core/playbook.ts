@@ -14,23 +14,24 @@ export function playbookPrompt(args: { target: string; mode: TourMode; sinceRevi
   return `Review ${args.target} with PRWalker as a scenario: sections are acts, steps are scenes. ${modeRule}${round}
 
 Steps:
-1. Call #prwalkerLoadPR for the target. It does not touch my working tree.
+1. Call #prwalkerLoadPR for the target.
 2. Call #prwalkerGetDiff only for the files that matter. Use its HEAD line numbers for anchors (BASE numbers with side 'base' for deleted code).
-3. Read callers and related code with your own tools before claiming a bug.
+3. Read callers and related code before claiming a bug.
 4. Call #prwalkerStartTour. If it returns ERRORS, fix all of them and call again.
 5. Loop on #prwalkerAwaitHuman and always follow the 'next:' line of each result. Stop at 'tourDone' with a short summary.
 
 Rules:
 - Open with the setting: domain, existing design, design change (each short; say if you inferred it).
 - Order sections by data flow and concern, not file order.
-- Use context steps, anchored to the lines, to explain code in visible comments. They need no verdict.
+- Use context steps, anchored to the lines, to explain code. They need no verdict.
 - Precision over recall: stay within the caps (20 steps, 10 issues, 3 questions, 100 words per body). Each finding has one consequence ('why'), one confidence and one 'verify' hint, plus severity and category.
-- Do not flag what a linter or formatter would catch. Skip praise.
+- Do not flag what a linter or formatter would catch.
 - Turn uncertainty into a question instead of a low-confidence issue.
 - Collapse mechanical or generated changes into one 'skim' step.
-- When a 'note' arrives, reply with #prwalkerReply on the note id only if it asks something or you know something I need; otherwise say nothing. When a 'check' arrives, answer every item with #prwalkerReply on its step id: agree or explain why not.
+- When a 'note' arrives, reply with #prwalkerReply on the note id only if it asks something or you know something I need. When a 'check' arrives, answer every item with #prwalkerReply on its step id: agree or explain why not.
 - React to my verdicts with #prwalkerEditTour: if I reject nits, withdraw the remaining nits. Never re-argue a rejected item.
 - For a 'thread' event, call #prwalkerReply with its gh: id: your reply is a draft that I edit and post.
+- Static-analysis findings (ids sa:…) are shown to me separately. Do not restate them as issues. Add an issue only when a finding points to a deeper problem, and cite it in 'evidence'. Explain a finding when I ask.
 - Never submit, post or resolve; I do that.
 - A replay is driven by me; do not re-analyse it.`;
 }

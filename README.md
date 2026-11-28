@@ -135,6 +135,7 @@ PRWALKER
 - **My reviews:** open PRs you reviewed, with your state and any new commits since your review.
 - **Archive:** merged or closed PRs that you reviewed. It is hidden while empty. **Clean Archive…** deletes those reviews after one confirmation. Reviews you changed in the last 24 hours are kept.
 - **Find…** takes a PR number, a URL or text. It finds PRs of the repositories open in the workspace, including PRs not assigned to you. Saved reviews are found there too.
+- **Without GitHub:** Find… lists your local branches (newest first, the current one on top) as **Review branch …** rows, each against the default base (the remote HEAD, else `main` or `master`). You can also type `base..head`. A branch review needs only git: you can walk it with Copilot, comment on it, and save it. Connect to GitHub only to see review requests and to submit.
 - The badge `②` on a PR is the number of its threads with a new reply (`9+` above nine). The activity bar badge counts the review requests and the PRs with new replies. Nothing pops up.
 
 Open a PR by clicking it. In the **Review** view, **Submit to GitHub…** posts your review. Its **Conversation** group lists the GitHub threads of the PR. Unresolved threads come first, and new replies are marked.
@@ -173,6 +174,79 @@ For **GitHub Enterprise Server**, set `prwalker.github.server` to your server's 
 | `prwalker.github.server` | `https://github.com` | The GitHub server. Set your GitHub Enterprise Server address for a company server. |
 | `prwalker.github.refreshMinutes` | `5` | How often the inbox refreshes while VS Code has focus (minimum 1). `0` turns the timer off. Refresh and the other triggers still work. |
 | `prwalker.github.notifyBadge` | `true` | Show the attention count on the PRWalker activity bar icon. `false` hides it. |
+
+## Static analysis (v1.4)
+
+**Run Static Analysis…** runs the linters and analyzers you already have on the changed lines of the open PR. Their findings appear next to Copilot's, as separate comments. You accept, reject, modify or skip each one like a Copilot finding. Accepted ones are posted with the review, and a one-line fix becomes a GitHub suggestion.
+
+- **Nothing is bundled.** PRWalker runs the tools on your `PATH`, in your workspace (`node_modules`, `.venv`) or at the paths you set. A tool that is not installed is shown as "not found", not as an error.
+- **Only the PR's code.** Findings are kept for changed lines by default (`prwalker.analysis.filter`). A file that differs from the PR head is not analyzed in a working tree; the run says which branch to check out.
+- **CI results.** On a connected GitHub PR, the run also reads the check-run annotations of the head commit and the open code-scanning alerts. A source that is not available is shown as such.
+- **Import SARIF…** adds findings from any SARIF 2.1.0 file, for example a CI artifact. A file for another commit is skipped.
+- **Findings do not block Finish.** They are not part of the walk. Copilot sees them in the PR summary and in the diff, and is told not to repeat them as issues.
+
+### Presets
+
+| Tool | Languages | Mode | Needs |
+|---|---|---|---|
+| `ruff` | Python | stdin (the PR content, no checkout) | `ruff` on PATH or in `.venv` |
+| `eslint` | JavaScript, TypeScript | stdin | `eslint` in `node_modules` or on PATH; `eslint.config.*` or `.eslintrc*` |
+| `biome` | JavaScript, TypeScript, JSON, CSS | files | `biome.json` |
+| `tsc` | TypeScript | project | `tsconfig.json` |
+| `clang-tidy` | C, C++ | files | `.clang-tidy` or `compile_commands.json` |
+| `cppcheck` | C, C++ | files | `cppcheck` on PATH |
+| `clippy` | Rust | project | `Cargo.toml` |
+| `pmd` | Java | files | `prwalker.analysis.paths.pmd` on Windows |
+| `checkstyle` | Java | files | `checkstyle.xml` and `prwalker.analysis.paths.checkstyle` (a jar) |
+| `dart` | Dart | project | `pubspec.yaml` |
+| `semgrep` | any | files | `.semgrep.yml` or `.semgrep/` |
+
+"Project" tools run on the whole project, so they need the PR to be checked out. "Files" tools run on the changed files. Your own analyzers go in `prwalker.analysis.custom`.
+
+### Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `prwalker.analysis.tools` | all presets | Presets to use. Remove a name to turn it off. |
+| `prwalker.analysis.filter` | `added` | `added`: changed lines. `diffContext`: changed hunks. `file`: anywhere in a changed file. |
+| `prwalker.analysis.minLevel` | `warning` | Lowest level shown. |
+| `prwalker.analysis.maxFindings` | `50` | Most findings kept per run. Errors first. |
+| `prwalker.analysis.maxPerRule` | `5` | Most findings kept per tool and rule. |
+| `prwalker.analysis.timeoutSeconds` | `120` | Time limit per tool. |
+| `prwalker.analysis.github` | `true` | Read CI annotations and code-scanning alerts for a GitHub PR. |
+| `prwalker.analysis.pmdRuleset` | `rulesets/java/quickstart.xml` | Ruleset for PMD. |
+| `prwalker.analysis.paths` | `{}` | Where a tool is installed, by name. Machine scope: set it in User settings. |
+| `prwalker.analysis.custom` | `[]` | Your own analyzers. Machine scope. |
+
+Other commands: **Import SARIF…**, **Clear Static Analysis**, **Reset Analyzer Consent**.
+
+### Safety
+
+- **Only you start a run.** Nothing runs when a PR opens or on a timer. No Copilot tool can run an analyzer or choose a command.
+- **Consent.** The first run in a workspace names the tools that run code from the repository (ESLint loads its config, clippy runs the build). **Run Without Them** skips them. **Reset Analyzer Consent** asks again.
+- **No shell.** Tools start with an argument list. `.cmd`, `.bat` and `.ps1` launchers are refused. A file name from the PR is passed only as `./<path>`, as a file list, or as the stdin name.
+- **User settings only** for tool paths and custom analyzers. A repository's `.vscode/settings.json` cannot choose what PRWalker runs.
+- **Tool output is text.** Messages are shown as plain text. Help links are kept only when they are `http` or `https`.
+
+### Custom analyzer
+
+Add an entry to `prwalker.analysis.custom` in your User settings:
+
+```json
+"prwalker.analysis.custom": [
+  {
+    "name": "mylint",
+    "command": ["mylint", "--format", "gcc"],
+    "mode": "workspace",
+    "scope": "files",
+    "format": "gcc",
+    "extensions": [".ext"],
+    "marker": "mylint.toml"
+  }
+]
+```
+
+`command` is the program and its arguments. `{files}` expands to one `./<path>` per changed file, and `{file}` to one file in stdin mode. `format` is one of `sarif`, `gcc`, `eslint-json`, `cargo-json`, `dart-json` or `tsc`. The tool runs without a shell, and `marker` (optional) is a file that must exist in the repository.
 
 ## Tools (for the agent)
 

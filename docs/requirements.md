@@ -171,11 +171,28 @@ These requirements come from the reviewer's request for a review manager (§9, v
 
 *QR-06 is extended in v1.3 (DD-40): PRWalker also calls the GitHub API of the configured server for the inbox, the conversation and the reviewer's own writes. It sends nothing else. FR-06 and FR-63 are unchanged.*
 
+### 4.10 Static analysis (v1.4)
+
+These requirements come from the reviewer's request for static analyzers and linters (§9, v1.4). They need no GitHub connection except FR-122. Without analyzers installed and without CI results, everything in §4.1 to §4.9 works as before.
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-120 | M | **Run Static Analysis.** A row in the Review view runs the analyzers that apply to the open PR: built-in presets for Python (ruff), JavaScript and TypeScript (ESLint, Biome, tsc), C and C++ (clang-tidy, cppcheck), Rust (clippy), Java (PMD, Checkstyle), Dart (dart analyze) and any language (Semgrep), plus custom analyzers. PRWalker bundles no analyzer; it uses the reviewer's installed tools and the project's own configuration (DD-45, DD-47). |
+| FR-121 | M | **Only the PR's code.** Findings are shown only for the PR's changed files, and by default only on added or changed lines (`prwalker.analysis.filter`). A finding is placed only when the analyzed content is provably the PR head: piped from the pinned head, or a working-tree or merge-commit file whose blob equals the head's. Files that differ are reported with the branch to check out (DD-46). |
+| FR-122 | S | **CI results.** For a connected GitHub PR, the run also reads the check-run annotations of the head commit and the open code-scanning alerts of the PR. An unavailable source is shown as such, without a message (DD-46). |
+| FR-123 | S | **Import SARIF.** Import SARIF… adds findings from SARIF 2.1.0 files. A run for another commit is skipped with the reason (DD-46). |
+| FR-124 | M | **Separate comments.** Each finding is its own comment thread, authored by the tool, with the rule, the level, the message, a fix when the tool gives one, and a link to the rule's documentation. A line can carry a Copilot step and a finding at the same time (DD-50). |
+| FR-125 | M | **Accept, reject, modify, skip.** Findings take the same verdicts as Copilot's findings, with the same reject reasons and in-place Modify. Accept All and Reject All… act on the pending findings of one tool. Findings never block Finish (DD-49, DD-50). |
+| FR-126 | M | **Copilot sees the findings.** The loadPR summary counts them, getDiff lists them per file, and Ask Copilot on a finding sends it to the agent, which answers in the finding's thread. The agent is told not to restate them (DD-51). |
+| FR-127 | M | **Submit and report.** Accepted and modified findings are posted with the review, with a suggestion block when the fix covers the commented lines. The report lists the runs and the findings by verdict (DD-52). |
+| FR-128 | M | **Noise caps.** At most `prwalker.analysis.maxFindings` (50) findings per review and `prwalker.analysis.maxPerRule` (5) per tool and rule are kept, at or above `prwalker.analysis.minLevel` (warning), errors first. Threads start collapsed. Run Again keeps the verdicts of findings that are reported again (DD-49, DD-50). |
+| FR-129 | M | **Safe runs.** Only the reviewer starts a run. No Copilot tool can run an analyzer. Tools are started without a shell; `.cmd`, `.bat` and `.ps1` launchers are refused. Executable paths and custom analyzers are user settings only. The first run in a workspace names the tools that execute repository code and asks for consent (DD-48). |
+
 ## 5. Quality requirements
 
 | ID | Quality | Requirement |
 |---|---|---|
-| QR-01 | Lightweight | No runtime npm dependencies. Bundled `dist/extension.js` < 256 KB (200 KB until v1.2; raised in v1.3, DD-44). Activation < 50 ms (lazy: on command/tool/view). |
+| QR-01 | Lightweight | No runtime npm dependencies and no bundled analyzers. Bundled `dist/extension.js` < 384 KB (200 KB until v1.2, 256 KB in v1.3 (DD-44), 384 KB in v1.4 (DD-53)); `.vsix` < 750 KB. Activation < 50 ms (lazy: on command/tool/view). |
 | QR-02 | Safety | Read-only with respect to the user's working tree. Git is invoked via `execFile` with argument arrays, never a shell. LLM-supplied refs and paths are validated, and `--` is used before paths. |
 | QR-03 | Speed for the human | Target < 10 s per step to judge: one click (or key) per verdict, the anchor is centred, and reasoning is ≤ 100 words. |
 | QR-04 | Token economy | `loadPR` result < 3 KB for a 50-file PR. `getDiff` pages ≤ ~400 lines. Other tools return < 1 KB. |
@@ -194,6 +211,9 @@ These requirements come from the reviewer's request for a review manager (§9, v
 | QR-17 *(v1.3)* | One home per PR | A PR appears once in the inbox, also when it is requested again after my review and has a local review (DD-37). |
 | QR-18 *(v1.3)* | One thread per comment | A posted comment is shown once, as its GitHub thread, not also as a local thread (DD-38). |
 | QR-19 *(v1.3)* | The LLM cannot post | No tool posts a review, a reply or a resolve. A Copilot reply to a GitHub thread is a local draft that the reviewer posts (DD-39). |
+| QR-20 *(v1.4)* | Human-run analyzers | No analyzer runs without the reviewer's action, and no language-model tool reaches the runner. A PR file name never becomes an option (`./` prefix, file list, stdin name). `prwalker.analysis.paths` and `prwalker.analysis.custom` are machine-scoped (DD-48). |
+| QR-21 *(v1.4)* | Provable lines | A finding is placed only on a line whose analyzed content equals the pinned head; differing files are dropped and counted (DD-46). |
+| QR-22 *(v1.4)* | Signal over noise | With 400 reported findings, at most 50 are kept, at most 5 per tool and rule, errors first; the rest are counted in the run's row (DD-49). |
 
 ## 6. Constraints
 
@@ -207,6 +227,8 @@ These requirements come from the reviewer's request for a review manager (§9, v
 Chat participant, webview UI, auto-approve, auto-submit, GitLab submission (FR-63), scoring dashboards, applying suggestions (FR-40), MCP (FR-64), committing or pushing `.pr` files, merging reviews from several reviewers. A list of past reviews is now in scope (FR-89).
 
 Added in v1.3 (DD-15, DD-34): desktop notifications and pop-ups, a single immediate comment, the top-level PR conversation, editing or deleting posted comments, an inbox across repositories that are not in the workspace, a GitLab inbox and threads (FR-63 family), checkout, merge, CI checks, labels, creating PRs, user name and password sign-in, and automatic archive cleaning.
+
+Added in v1.4 (DD-15, DD-45): bundled analyzers, analysis of a temporary worktree or file copy, VS Code diagnostics as a source, running analyzers automatically or from a Copilot tool, applying analyzer fixes to files, GitLab CI results, and installing tools for the reviewer.
 
 ## 8. Acceptance scenario (v1.1)
 
@@ -285,3 +307,15 @@ Rejected or deferred (v1.3):
 - Reviewable-style dispositions for replies. GitHub cannot store them, so the author would never see them.
 - GitLab inbox and threads. There is no server to verify against.
 - Checkout, merge, CI checks, labels and creating PRs. The GitHub Pull Requests extension does these.
+
+### v1.4 (request from the reviewer)
+
+| Request | Decision | Where |
+|---|---|---|
+| Use ready static analyzers and linters for C, C++, Rust, Java, Python, TypeScript, JavaScript and Dart | **Must**, as "bring your own": presets for the common tools of each language and custom analyzers. Bundling was rejected: the tools weigh tens to hundreds of MB and need the project's own config and build. | FR-120, DD-45, DD-47 |
+| Analyze only the PR's code, or show only results for it | **Must.** Changed lines by default, changed hunks or files on request, and only content provably at the PR head. | FR-121, DD-46 |
+| Show findings as separate comments; an analyzer and Copilot may comment on the same line | **Must.** A fourth comment controller, one thread per finding. | FR-124, DD-50 |
+| Accept, reject or modify these comments | **Must.** The issue verdicts, plus bulk actions per tool. | FR-125, DD-49 |
+| Send the analyzer output to Copilot as well | **Must.** In loadPR and getDiff, and through Ask Copilot on a finding. | FR-126, DD-51 |
+| No heavy package, no harm to the user experience | **Must.** About 40 KB of code, no binaries, VSIX under 750 KB; human-triggered runs, caps, collapsed threads. | QR-01, QR-20 … QR-22, DD-53 |
+| Reuse what CI already found | **Should.** Check-run annotations, code-scanning alerts and SARIF import. | FR-122, FR-123 |

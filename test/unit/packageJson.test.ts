@@ -61,6 +61,11 @@ const INTERNAL = [
   'prwalker.discardDraft',
   'prwalker.markAllRead',
   'prwalker.cleanArchive',
+  // v1.4: reached from Review-view rows and finding threads
+  'prwalker.acceptAllFindings',
+  'prwalker.rejectAllFindings',
+  'prwalker.openFinding',
+  'prwalker.openRuleDocs',
 ];
 
 // Commands a reviewer may run from the Command Palette or a keybinding.
@@ -91,6 +96,11 @@ const PUBLIC = [
   'prwalker.connectGitHub',
   'prwalker.disconnectGitHub',
   'prwalker.openOnGitHub',
+  // v1.4
+  'prwalker.runAnalysis',
+  'prwalker.importSarif',
+  'prwalker.clearAnalysis',
+  'prwalker.resetAnalysisConsent',
 ];
 
 /** Evaluates every viewItem clause of a when-clause (all must hold) against one contextValue. Null when there is none. */

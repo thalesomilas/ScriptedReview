@@ -193,7 +193,63 @@ Use a test repository on GitHub that you can comment on, with two open PRs: one 
 
 - [ ] With the server set and the same origin in `github-enterprise.uri`, the inbox lists the PRs of the server's repositories. A PR of github.com is not listed.
 
+## v1.4 Static analysis
+
+Use a PR whose branch has a few known problems per language. Install the tool first (`ruff`, `eslint`, `tsc`, `clang-tidy`, `cppcheck`, `cargo clippy`, `dart`, `pmd`, `semgrep`); a missing tool must show "not found", not an error. Use the project's own config files.
+
+### Per language
+
+| Check | Steps | Expected |
+|---|---|---|
+| Python, ruff (stdin) | Open a Python PR that is **not** checked out. Run Static Analysis… | ruff rows with findings on added lines only; no "files differ" row |
+| JavaScript, ESLint (stdin) | Open a JS PR that is not checked out. Run Static Analysis… | First run shows the consent modal and names eslint ("loads eslint.config.js"). Run Without Them skips it. Run allows it; the findings appear |
+| TypeScript, tsc (workspace) | Open a TS PR **not** checked out, then run | Row "tsc: N files differ from the PR head — check out <branch> to analyze them". With the PR checked out, errors appear on the changed lines |
+| C/C++, clang-tidy (workspace) | Same two runs with a `compile_commands.json` | As tsc |
+| C/C++, cppcheck (file list) | Checked out, run | Findings with the cppcheck rule id (for example `unreadVariable`); style findings are notes and hidden by the default minLevel |
+| Rust, clippy (workspace) | Checked out, run | Consent names clippy. Results with `clippy::` rule ids and Accept on a MachineApplicable fix gives a suggestion block on submit |
+| Dart (workspace) | Checked out, run | `unused_import`-style rules, warning and error levels |
+| Java, PMD (path setting) | Set `prwalker.analysis.paths` → `pmd` to the PMD folder (machine scope; set it in User settings). Run | PMD findings on changed Java files. Without the setting, PMD is not in the run |
+| Java, Checkstyle (path setting) | Set `prwalker.analysis.paths` → `checkstyle` to the jar. Run | Checkstyle findings; without the setting the row says "set prwalker.analysis.paths" |
+| Any language, Semgrep | Add `.semgrep.yml` to the repo, run | Semgrep findings with the rule link |
+
+### CI results and SARIF
+
+| Check | Steps | Expected |
+|---|---|---|
+| GitHub check-run annotations | Connected GitHub PR whose CI puts annotations on the head commit. Run | Rows "GitHub checks" with findings; the lines show as threads |
+| Code scanning | Repository with code scanning. Run | "GitHub code scanning" row with alerts |
+| Code scanning unavailable | Repository without Advanced Security. Run | "GitHub code scanning" row is muted with no message (403 → unavailable) |
+| Import SARIF, right commit | Import a SARIF file whose `versionControlProvenance` names the head SHA | Findings added; existing ones unchanged; Run Again keeps them |
+| Import SARIF, wrong commit | Import a SARIF file for another commit | Run row "skipped" with the reason; no findings added |
+
+### Reviewing
+
+| Check | Steps | Expected |
+|---|---|---|
+| Same line, two comments | A line with a Copilot step and an analyzer finding | Two threads on the line, each with its own author (the tool name for the finding) |
+| Verdicts | Accept, Reject (with reason), Modify and Skip on a finding | Thread title shows the verdict; the review view counts pending findings; Finish is not blocked by pending findings |
+| Bulk actions | Accept All on a tool node, then Reject All… | Only that tool's pending findings change |
+| Ask Copilot on a finding | Type a question in the finding's thread, run Ask Copilot | The agent answers with `prwalker_reply` in that thread; it does not restate the finding as an issue |
+| getDiff trailer | Ask Copilot to review the PR | `prwalker_loadPR` summary has one `analysis:` line; `prwalker_getDiff` on a file with findings ends with `analysis:` lines (`sa:3 L42 warning ruff F401 — …`) |
+| Submit with a suggestion | Accept a finding with a one-line fix, then Submit to GitHub… | The posted comment has a `suggestion` block; the review outcome is Request changes only for accepted error-level findings |
+| Run Again keeps verdicts | Judge some findings, Run Static Analysis… again | Same findings keep their verdict; a judged finding no longer reported shows "no longer reported" |
+| Caps with a noisy tool | Run a tool that reports hundreds of findings (or a large lint baseline) | At most 50 findings shown, at most 5 per rule; the run row says how many were dropped |
+| Report | Finish the review, open `review.md` | "Static analysis" section with one line per run and findings grouped as Accepted, Modified, Rejected, Skipped and Pending |
+
+### Safety
+
+| Check | Steps | Expected |
+|---|---|---|
+| Windows launcher refused | Set `prwalker.analysis.paths` → `ruff` to a `.cmd` file (User settings) | Row "ruff: refused …"; nothing runs |
+| Workspace settings cannot set paths | Put `prwalker.analysis.paths` in the repo's `.vscode/settings.json` | The setting is ignored (machine scope) |
+| No Copilot tool runs analyzers | Ask Copilot to run ESLint or Static Analysis | Copilot has no tool for it; it can only read results |
+| Remote window | Open the repo in a remote window (WSL, SSH) and run | Tools run in the remote environment; the note explains where the tool was found |
+
 ## What to record
+
+Add a line for each failed v1.4 check with the tool name and version, the language, whether the PR was checked out, the PRWalker output channel log (**Output → PRWalker**), and what the Review view showed.
+
+## What to record (earlier versions)
 
 Add a line for each failed v1.3 box with the GitHub server (github.com or GHES) and the VS Code version.
 

@@ -1,0 +1,15 @@
+Running clang-tidy on 2 files...
+/repo/src/a.cpp:12:5: warning: use nullptr [modernize-use-nullptr]
+   12 |     int *p = NULL;
+      |     ^~~~
+      |     nullptr
+/repo/src/a.cpp:12:5: note: expanded from here
+/repo/src/a.cpp:30:9: warning: variable 'buf' is not initialized [cppcoreguidelines-init-variables]
+   30 |     char buf[64];
+      |         ^
+/repo/src/a.cpp:30:9: note: consider initializing it
+/repo/src/a.cpp:44:3: error: no matching function for call to 'run' [clang-diagnostic-error]
+C:\repo\src\b.cc:3:1: error: expected ';' after struct [clang-diagnostic-error]
+    3 | }
+      | ^
+3 warnings and 2 errors generated.

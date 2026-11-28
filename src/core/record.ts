@@ -30,6 +30,11 @@ export function isReviewRecord(x: unknown): x is ReviewRecord {
         if (s.thread !== undefined && !Array.isArray(s.thread)) return false;
       }
     }
+    if (x.analysis !== undefined) {
+      const a = x.analysis;
+      if (!isObj(a) || !Array.isArray(a.runs) || !Array.isArray(a.findings)) return false;
+      for (const f of a.findings) if (!isObj(f) || typeof f.id !== 'string' || !isObj(f.anchor)) return false;
+    }
     if (x.submissions !== undefined && !Array.isArray(x.submissions)) return false;
     if (x.drafts !== undefined && !Array.isArray(x.drafts)) return false;
     if (x.notes !== undefined) {
@@ -59,6 +64,7 @@ export function portableRecord(rec: ReviewRecord): ReviewRecord {
   delete copy.submitted;
   if (subs.length > 0) copy.submissions = subs; else delete copy.submissions;
   if (!copy.drafts?.length) delete copy.drafts;
+  if (!copy.analysis || (copy.analysis.runs.length === 0 && copy.analysis.findings.length === 0)) delete copy.analysis;
   copy.pr.repoRoot = '.';
   for (const f of copy.pr.files ?? []) delete f.hunks;
   for (const s of copy.tour?.steps ?? []) if (s.id === 'overview' || s.kind === 'overview') s.body = '';
@@ -81,6 +87,7 @@ export function restoreRecord(raw: unknown, repoRoot: string): ReviewRecord | un
   if (!Array.isArray(rec.pr.commits)) rec.pr.commits = [];
   if (!Array.isArray(rec.notes)) rec.notes = [];
   for (const n of rec.notes) if (!Array.isArray(n.thread)) n.thread = [];
+  for (const f of rec.analysis?.findings ?? []) if (!Array.isArray(f.thread)) f.thread = [];
   const setting = rec.tour?.setting;
   for (const s of rec.tour?.steps ?? []) {
     if (!Array.isArray(s.thread)) s.thread = [];

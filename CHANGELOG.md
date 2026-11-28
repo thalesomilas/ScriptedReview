@@ -2,6 +2,36 @@
 
 All notable changes to PRWalker are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## 1.4.0 — 2026-11-22
+
+Static analysis: run the linters you already have on the PR's changed lines, and read CI results. Requirements FR-120 to FR-129 and QR-20 to QR-22; design DD-45 to DD-54.
+
+### Added
+
+- **Run Static Analysis…** (FR-120, DD-45, DD-47): built-in presets for Python (ruff), JavaScript and TypeScript (ESLint, Biome, tsc), C and C++ (clang-tidy, cppcheck), Rust (clippy), Java (PMD, Checkstyle), Dart and any language (Semgrep). Custom analyzers in `prwalker.analysis.custom`. Nothing is bundled: the tools are the reviewer's own.
+- **Only the PR's code** (FR-121, DD-46): changed lines by default (`prwalker.analysis.filter`). A file that differs from the PR head is not analyzed in a working tree, and the run says which branch to check out.
+- **CI results** (FR-122, DD-46): check-run annotations and code-scanning alerts of a connected GitHub PR. An unavailable source is shown as such.
+- **Import SARIF…** (FR-123, DD-46): findings from SARIF 2.1.0 files. A file for another commit is skipped with the reason.
+- **Separate comments** (FR-124, DD-50): one thread per finding, authored by the tool, with the rule, level, message, fix and rule link. A line can have a Copilot step and a finding.
+- **Verdicts** (FR-125, DD-49): Accept, Reject, Modify and Skip, with Accept All and Reject All… per tool. Findings never block Finish.
+- **Copilot sees the findings** (FR-126, DD-51): the PR summary counts them, `prwalker_getDiff` lists them per file, and Ask Copilot on a finding sends it to the agent.
+- **Submit and report** (FR-127, DD-52): accepted and modified findings are posted with the review, with a suggestion block when the fix covers the commented lines. `review.md` has a Static analysis section.
+- **Noise caps** (FR-128, QR-22, DD-49): at most 50 findings and 5 per tool and rule, at or above `prwalker.analysis.minLevel`, errors first. Run Again keeps the verdicts of findings reported again.
+- **Safe runs** (FR-129, QR-20, DD-48): only the reviewer starts a run, and no Copilot tool can. Tools start without a shell; `.cmd`, `.bat` and `.ps1` are refused. Tool paths and custom analyzers are machine-scoped. The first run in a workspace asks for consent for tools that run repository code.
+- **Provable lines** (QR-21, DD-46): a finding is placed only on a line whose analyzed content equals the pinned head.
+- Settings `prwalker.analysis.*`, the colour `prwalker.analysisAccent`, and the commands Import SARIF…, Accept All, Reject All…, Clear Static Analysis and Reset Analyzer Consent.
+
+### Changed
+
+- The bundle budget is 384 KB (DD-53). The packaging check fails when the `.vsix` is over 750 KB (`npm run package`).
+- The record stays `v: 4`. The `analysis` field is optional, so a v1.3 build opens a v1.4 record and drops the analysis when it saves it (DD-49).
+
+## Unreleased
+
+### Changed
+
+- Reviewing local branches without a GitHub connection is easy to find again. Find… lists local branches as **Review branch …** rows, against the default base. Its prompt mentions branches and `base..head`. The welcome text of Reviews says that GitHub is optional.
+
 ## 1.3.0 — 2026-11-22
 
 Review manager: the PRs waiting for your review, any PR by number, GitHub threads in the editor, and an archive. Requirements FR-100 to FR-114 and QR-15 to QR-19; design DD-34 to DD-43.

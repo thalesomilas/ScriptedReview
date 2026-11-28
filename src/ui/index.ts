@@ -17,11 +17,14 @@ import { RefreshScheduler } from './refresh';
 import { GitHubThreads } from './conversation';
 import { PrActions } from './openPr';
 import { registerFind } from './find';
+import { AnalysisController } from './analysis';
+import { FindingThreads } from './analysisThreads';
 import { prPageMarkdown, type EarlierReview } from './prPage';
 
 export interface UiParts {
   walker: Walker; comments: StepComments; review: ReviewView; writer: RecordWriter; changes: ChangesView; marks: LineMarks;
   inbox: InboxView; conversation: GitHubThreads; connection: GitHubConnection; scheduler: RefreshScheduler; actions: PrActions;
+  analysis: AnalysisController; findings: FindingThreads;
 }
 
 export function activateUi(deps: ExtensionDeps): UiParts | undefined {
@@ -42,6 +45,8 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
     const writer = new RecordWriter(deps);
     const changes = new ChangesView(deps);
     const marks = new LineMarks(deps);
+    const findings = new FindingThreads(deps);
+    const analysis = new AnalysisController(deps);
     const inbox = new InboxView(deps, connection, seen, writer);
     const conversation = new GitHubThreads(deps, connection, seen, comments);
     const review = new ReviewView(deps, conversation, inbox);
@@ -51,7 +56,7 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
       return result;
     }, log);
     inbox.attach(scheduler);
-    conversation.attach({ scheduler, inbox, marks });
+    conversation.attach({ scheduler, inbox, marks, findings });
 
     docs.prPage = () => {
       const pr = session.pr;
@@ -68,10 +73,10 @@ export function activateUi(deps: ExtensionDeps): UiParts | undefined {
 
     deps.flushReview = () => writer.flush();
     deps.openThreadsForSummary = () => conversation.unresolvedOwn();
-    context.subscriptions.push(comments, status, writer, changes, marks, inbox, conversation, review, scheduler, connection);
+    context.subscriptions.push(comments, findings, status, writer, changes, marks, inbox, conversation, review, scheduler, connection);
 
     const actions = new PrActions(deps, { walker, comments, review, writer, inbox, connection });
-    const parts: UiParts = { walker, comments, review, writer, changes, marks, inbox, conversation, connection, scheduler, actions };
+    const parts: UiParts = { walker, comments, review, writer, changes, marks, inbox, conversation, connection, scheduler, actions, analysis, findings };
     registerCommands(deps, parts);
     registerFind(deps, { connection, inbox, actions });
     registerSubmit(deps, changes.lines, { connection, inbox, scheduler, conversation });

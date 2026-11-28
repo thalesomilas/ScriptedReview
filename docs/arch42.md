@@ -1,12 +1,14 @@
 # PRWalker — Architecture (arc42)
 
-Version 1.3 (design) · 2026-11-22 · Companion docs: `../requirements.md`, `dd.md`
+Version 1.4 (design) · 2026-11-22 · Companion docs: `requirements.md`, `dd.md`
 
 ## 1. Introduction and goals
 
 PRWalker is a VS Code extension that lets an LLM in Copilot agent mode **direct a review of a pull request like a short film** inside the editor. The LLM sets the scene (domain, existing design, design change), then walks the reviewer through the changed code step by step. Each finding is a verdict target: the reviewer accepts, modifies, rejects or skips it, and can add comments of their own. The LLM sees those answers and adapts. Every review is recorded so that it can be replayed, and the reviewer can submit it to the PR.
 
 Since v1.3, PRWalker is also the reviewer's **review manager** for GitHub (DD-34). It does not try to be a full GitHub client. It covers the reviewer's own loop: pull requests that wait for their review, the state of PRs they reviewed, replies to their comments, the next review round, and the archive of finished work. Everything outside that loop (checkout, merge, CI, PR creation, labels) stays with GitHub and the GitHub Pull Requests extension.
+
+Since v1.4, PRWalker also brings **static analyzers and linters** into the review (DD-45). It runs the tools the reviewer already has (ruff, ESLint, Biome, tsc, clang-tidy, cppcheck, clippy, PMD, Checkstyle, dart analyze, Semgrep, or custom ones), reads the results CI already produced on GitHub, or imports SARIF. Only findings on the PR's changed lines are shown, as their own comment threads next to Copilot's, and the reviewer accepts, rejects or modifies them like any finding. Copilot sees them too. No analyzer is bundled.
 
 Top quality goals:
 
@@ -15,7 +17,7 @@ Top quality goals:
 | 1 | Reviewer speed | A reviewer judges a finding in under 10 s: the diff is already centred, the reasoning is at most 100 words, and each verdict is one key. |
 | 2 | Signal over noise | The validator rejects tours over the caps, and low-confidence nits never reach the human. |
 | 3 | Safety | Nothing in the user's working tree changes. LLM input never reaches a shell. Nothing reaches the PR without the reviewer's confirmation. |
-| 4 | Lightweight | No runtime dependencies, the bundle is under 256 KB (200 KB until v1.2, DD-44), and the extension activates lazily. |
+| 4 | Lightweight | No runtime dependencies and no bundled analyzers. The bundle is under 384 KB (256 KB in v1.3, DD-44; DD-53) and the `.vsix` under 750 KB. The extension activates lazily. |
 | 5 | Reproducible review | A review is recorded as it happens. Replaying the record gives the same steps and answers, with no LLM call. |
 | 6 | Visible change | Changed lines are highlighted in the code, and a view shows which files are covered. |
 | 7 | Discoverable and calm (v1.2) | Every action has a visible, labelled button; finishing a complete review shows no dialog. |
@@ -23,6 +25,8 @@ Top quality goals:
 | 9 | One place for my review work (v1.3) | One look at the Reviews view shows review requests, the state of each PR the reviewer reviewed, and which PRs have new replies, without opening a PR. A refresh costs one GitHub API request. |
 | 10 | Calm awareness (v1.3) | New replies show as a badge and a mark on the PR, never as a pop-up. Background refresh never shows a dialog or asks for sign-in. |
 | 11 | Credentials stay safe (v1.3) | Tokens are kept only in VS Code's secret storage or account sessions, are sent only to the configured GitHub API origin, and never appear in settings, logs, records or reports. |
+| 12 | Tool findings without noise (v1.4) | Analyzer findings appear only on changed lines, at most 50 per review and 5 per rule, collapsed until clicked, and one click dismisses a whole tool (DD-49, DD-50). |
+| 13 | Analyzers run only when asked (v1.4) | No analyzer runs without the reviewer's action, no command comes from repository settings, Copilot cannot start one, and tools that execute repository code need a named consent (DD-48). |
 
 ## 2. Constraints
 
@@ -37,6 +41,8 @@ Top quality goals:
 - *(v1.3)* GitHub has removed password authentication from its API, so a user name and password cannot be used. Authentication is a VS Code account session or a personal access token (DD-40).
 - *(v1.3)* The inbox lists only repositories that are open in the workspace. Opening a PR needs a local clone to fetch its refs (DD-35).
 - *(v1.3)* Review-thread resolution exists only in GitHub's GraphQL API. Replies use REST.
+- *(v1.4)* Analyzers are not bundled. PRWalker runs the reviewer's installed tools with `execFile`; Windows `.cmd`, `.bat` and `.ps1` launchers cannot be run without a shell and are refused (DD-47).
+- *(v1.4)* The working tree is never changed, so tools that need the project build (clang-tidy, clippy, tsc, dart) give results only for files whose working-tree content equals the PR head (DD-46).
 
 ## 3. Context and scope
 
@@ -66,6 +72,17 @@ Added in v1.3 (DD-34, DD-40):
            ── globalState    : last-seen time per thread (per machine, never written to .pr)
 ```
 
+Added in v1.4 (DD-45 … DD-48):
+
+```
+  PRWalker ── execFile (no shell) ─► reviewer's analyzers: ruff, eslint, biome, tsc, clang-tidy, cppcheck, clippy,
+           │                         pmd, checkstyle, dart, semgrep, custom   (stdin: head content | workspace: working tree)
+           │                    ◄─── SARIF | gcc lines | tsc | ESLint JSON | cargo JSON | Dart JSON
+           ── https REST  <api>/repos/… : check-runs + annotations of the head SHA, code-scanning alerts ?pr=N ─► GitHub
+           ── git fetch   refs/pull/N/merge → refs/prwalker/pr/N-merge (check CI line numbers against the head)
+           ◄── .sarif files picked by the reviewer
+```
+
 | Partner | Interface | Data |
 |---|---|---|
 | Copilot agent | LM Tools (`vscode.lm.registerTool`) | Tool inputs as JSON, and compact text results |
@@ -76,6 +93,8 @@ Added in v1.3 (DD-34, DD-40):
 | VS Code accounts *(v1.3)* | `vscode.authentication.getSession('github' \| 'github-enterprise', ['repo'])` | Access token, account label |
 | SecretStorage *(v1.3)* | `context.secrets` | Personal access token per server origin (fallback); GitLab token (v1.1) |
 | Review store | Node `fs` in `<repo>/.pr/<key>/` (v1.2; v1.1 records in `storageUri` are still read) | ReviewRecord JSON and the markdown report, one folder per review |
+| Analyzers *(v1.4)* | `execFile(exe, args, {cwd: repo root})`, head content on stdin or the working tree | Machine-readable findings (DD-47) |
+| GitHub Checks and code scanning REST *(v1.4)* | `fetch` through `GitHubClient.rest` | Annotations and alerts for the PR (DD-46) |
 
 ## 4. Solution strategy
 
@@ -94,6 +113,9 @@ Added in v1.3 (DD-34, DD-40):
 - **Local is mine, GitHub is shared (v1.3).** The record holds what the reviewer has not posted yet, plus links to what they posted. Once a comment is posted, PRWalker shows it from GitHub, so a line never carries two threads for the same comment (DD-38).
 - **The LLM drafts and the human posts (v1.3).** Copilot can draft a reply to a GitHub thread. Posting, resolving and submitting are always human actions (DD-39).
 - **One request per refresh (v1.3).** One GraphQL query fills the inbox, including the new-reply flags. Refresh runs on a timer only while the window has focus (DD-37).
+- **Bring your own analyzers (v1.4).** PRWalker runs the tools and rules the team already uses, reads CI results, or imports SARIF. It ships parsers, not binaries (DD-45, DD-47).
+- **A finding is shown only where it is provable (v1.4).** Head content on stdin, or a blob check that the working tree or the merge commit equals the head, before a finding is placed on a line. Then the changed-line filter and caps (DD-46, DD-49).
+- **One verdict model for every voice (v1.4).** Analyzer findings use the verdicts, threads, Ask Copilot and submission of issue steps, under their own `sa:` ids and their own controller (DD-49, DD-50).
 
 ## 5. Building block view
 
@@ -118,11 +140,15 @@ src/
     inbox.ts       (v1.3) merge remote PR list + local records → groups (needs review, mine, archive), item state, attention count
     conversation.ts(v1.3) GitHub threads → RemoteThread model, placement at the pinned head, new-reply rule, posted-item matching
     outcome.ts     (v1.3) suggested review outcome (Approve | Request changes | Comment) from the record
+    analysis.ts    (v1.4) presets, preset selection, argument building, path normalisation, line filter, caps, fingerprints, merge, line suggestions
+    analysisParse.ts (v1.4) parsers: SARIF 2.1.0, gcc-style lines, tsc, ESLint JSON, cargo JSON, Dart JSON → RawFinding[]
   host/                   (network, no 'vscode' import, unit-tested with a stubbed fetch)
     github.ts             POST review; GitHub API error mapping
     githubApi.ts   (v1.3) server → REST/GraphQL base URLs, origin-locked requests, rate-limit handling, token redaction
     githubQueries.ts(v1.3) the GraphQL documents (inbox, PR threads, PR states) and their result parsers
     githubWrite.ts (v1.3) reply to a review comment (REST), resolve/unresolve thread (GraphQL), read back posted comment ids
+    githubChecks.ts (v1.4) check-run annotations and code-scanning alerts of a PR → RawFinding[]
+    toolRunner.ts  (v1.4) resolve an analyzer executable (setting, workspace, PATH; no .cmd/.bat), execFile with stdin, timeout, cancel
   tools/                  (adapters: vscode.lm ↔ core)
     index.ts              registerTools(ctx, deps)
     loadPR.ts getDiff.ts startTour.ts editTour.ts reply.ts awaitHuman.ts
@@ -140,6 +166,7 @@ src/
     connection.ts  (v1.3) GitHub connection: server, VS Code account or PAT, Connect/Disconnect, silent token lookup
     refresh.ts     (v1.3) refresh scheduler: focus-aware timer, debounce, after-action refresh, error state
     find.ts        (v1.3) Find… QuickPick: PR number/URL, saved reviews, GitHub search
+    analysis.ts    (v1.4) Run Static Analysis (consent, plan, blob check, runner, GitHub, SARIF import), 'prwalker-analysis' CommentController, finding commands
     statusBar.ts          Previous / position / Next items
     commands.ts           navigation, verdicts, ask, notes, check, finish, reviews (open, start over, delete), submit, chat
     submitUi.ts           preview, confirmation and submission flow
@@ -182,6 +209,10 @@ src/
 | `ui/inbox.ts`, `ui/review.ts`, `ui/find.ts` *(v1.3)* | The two views, Find…, decorations and badges, following the UI rules (DD-36). | Dev B |
 | `ui/conversation.ts`, `ui/connection.ts`, `ui/refresh.ts` *(v1.3)* | The GitHub comment controller and its actions, the connection, the refresh scheduler. | Dev C |
 | `core/session.ts`, `core/record.ts`, `state/reviewStore.ts` *(v1.3)* | Review without a walk (tour optional), record v4 (posted links, submissions, `basedOn`), loadPR keeping an open PR's session. | Dev A |
+| `core/analysis.ts`, `core/analysisParse.ts` *(v1.4)* | Pure: which presets apply, their arguments, parsing every output format, path normalisation, the line filter, caps, fingerprints and merging. | Dev A |
+| `core/session.ts`, `core/record.ts`, `core/submit.ts`, `core/outcome.ts`, `core/format.ts`, `core/playbook.ts`, `tools/*` *(v1.4)* | Findings in the session and record (`sa:` ids through the verdict, ask and reply paths), payload, outcome, report, loadPR line, getDiff trailer, playbook rule. | Dev A |
+| `host/toolRunner.ts`, `host/githubChecks.ts` *(v1.4)* | Run one analyzer safely (resolution, no shell, stdin, timeout, cancel); read CI annotations and code-scanning alerts. Node only, no `vscode`. | Dev B |
+| `ui/analysis.ts`, `ui/review.ts`, `ui/marks.ts` *(v1.4)* | The run flow (consent, progress, blob check, sources), the analysis comment controller, the Static analysis group, marks, commands. | Dev B |
 
 ## 6. Runtime view
 
@@ -381,9 +412,38 @@ User Archive → Clean Archive… → modal "Delete 7 archived reviews from .pr?
   → reviewStore.deleteReview × 7 (DD-33 rules) → seenStore.prune(those PRs)
 ```
 
+### 6.15 Run static analysis (v1.4)
+
+```
+User "Run Static Analysis…" (Review view row) → first time in this workspace? → consent modal naming tools that run repo code
+  → plan = core.analysis.selectPresets(pr.files, markerExists, enabled, custom)  → resolve executables (toolRunner)
+  → stdin tools:     per changed file: git show <head>:<path> → execFile(tool, args, {stdin}) → parse
+  → workspace tools: git hash-object -- <paths>  vs  git ls-tree <head> -- <paths> → equal files only
+                     → execFile(tool, args with ./paths or a file list) → parse → keep equal files
+  → GitHub (connected GitHub PR): check-runs of <head> → annotations (≤ 10 runs); code-scanning alerts ?pr=N
+                     → fetch refs/pull/N/merge → keep files whose blob equals the head's
+  → normalise paths → filter (added | diffContext | file) → minLevel → maxPerRule → maxFindings
+  → session.setAnalysis(runs, findings, 'replace')   (fingerprints keep earlier verdicts; record created)
+  → 'prwalker-analysis' threads (collapsed) + marks + "Static analysis (12) · 12 pending" group
+```
+
+### 6.16 Judge a finding, ask Copilot (v1.4)
+
+```
+User clicks "F401 'os' imported but unused" → diff at app.py:3, finding thread expanded
+  Accept / Reject (reason) / Modify / Skip  → session.setVerdict('sa:3', …) → no event, no deltas to the agent
+  Ask Copilot "Is this import used by a plugin?" → session.ask('sa:3', text) → 'question' event → chat opens if no agent waits (DD-29)
+Agent ─► awaitHuman ◄─ "question sa:3 ruff F401 warning app.py:3 — 'os' imported but unused: Is this import used…"
+Agent ─► prwalker_reply {stepId:'sa:3', body:'…'}  → Copilot message in the finding's thread
+Agent ─► prwalker_getDiff {file:'app.py'} ◄─ diff … then "analysis:" + "sa:3 L3 warning ruff F401 — 'os' imported but unused [pending]"
+Submit → accepted/modified findings become review comments (with a suggestion block when the fix covers the lines)
+```
+
 ## 7. Deployment view
 
 The extension is packaged as a single `.vsix`: `dist/extension.js` plus `package.json`, the README, and media. It runs in the extension host (local or remote such as WSL/SSH, wherever git and the repo live). It needs the git CLI on PATH, or the `git.path` setting.
+
+*(v1.4)* Static analyzers are not part of the package. They are found in `prwalker.analysis.paths`, the workspace (`node_modules`, `.venv`) or `PATH` of the extension host, so in a remote window (WSL, SSH, container) they must be installed on the remote side, next to git and the repository.
 
 ## 8. Cross-cutting concepts
 
@@ -414,11 +474,17 @@ The extension is packaged as a single `.vsix`: `dist/extension.js` plus `package
 - **Context keys (v1.3):** `prwalker.hasPr` (a PR is open), `prwalker.hasWalk` (it has a Copilot walk), `prwalker.github.connected`, and `prwalker.canSubmit` (an open GitHub PR whose review has items to post, or which may be approved).
 - **Records v4 (v1.3):** `tour` is optional (a review without a walk). Each step and note may carry `posted: {commentId, url}`. `submissions[]` replaces `submitted` (a v3 `submitted` is read as one submission). `basedOn: {key}` links a review of the changes since an earlier one. Records of v2 and v3 are read and upgraded.
 - **Untrusted GitHub text (v1.3):** comment bodies by anyone, PR titles and descriptions pass through `sanitizeMarkdown` (DD-33). They are rendered with no trusted commands. Avatars are not loaded. Authors are shown by login.
+- **Analysis (v1.4, DD-46 … DD-50):**
+  - Settings: `prwalker.analysis.tools` (enabled presets, default all), `prwalker.analysis.filter` (`added` | `diffContext` | `file`), `prwalker.analysis.minLevel` (`error` | `warning` | `note`, default `warning`), `prwalker.analysis.maxFindings` (50), `prwalker.analysis.maxPerRule` (5), `prwalker.analysis.timeoutSeconds` (120), `prwalker.analysis.github` (read CI results, default `true`), `prwalker.analysis.pmdRuleset`; machine scope only: `prwalker.analysis.paths` (preset → executable, `.jar`, `.js` or PMD folder) and `prwalker.analysis.custom`.
+  - Ids: findings are `sa:<n>`, never reused; walk steps keep their ids, notes are `n<n>`, GitHub threads `gh:<id>`.
+  - Context key: `prwalker.hasAnalysis` (the open review has findings or runs).
+  - Theme colour: `prwalker.analysisAccent`.
+  - Tool output, messages and help links are untrusted (DD-48). The `workspaceState` key `prwalker.analysis.consent` holds the consent per workspace.
 - **UI rules (v1.3, DD-36):** every action has one home and at most one accelerator place. The words are fixed: *review* (mine, local until posted), *walk* (Copilot's guided steps inside a review), *comment* (mine, not posted), *thread* (on GitHub), *post* (send to GitHub, human only), *submit* (post my review with an outcome).
 
 ## 9. Architecture decisions
 
-See `dd.md` (DD-01 … DD-44; DD-32 is the review lifecycle, DD-33 the integrity hardening). The v1.1 decisions are DD-16 (feasibility) to DD-23 (scope). The v1.2 decisions are DD-24 (visible controls) to DD-33. The v1.3 decisions are DD-34 (scope against the market) to DD-43 (delivery plan), and DD-44 raises the bundle budget.
+See `dd.md` (DD-01 … DD-54; DD-32 is the review lifecycle, DD-33 the integrity hardening). The v1.1 decisions are DD-16 (feasibility) to DD-23 (scope). The v1.2 decisions are DD-24 (visible controls) to DD-33. The v1.3 decisions are DD-34 (scope against the market) to DD-43 (delivery plan), and DD-44 raises the bundle budget. The v1.4 decisions are DD-45 (feasibility of static analysis) to DD-54 (delivery plan).
 
 ## 10. Quality requirements
 
@@ -441,6 +507,9 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | QR-17 *(v1.3, proposed)* | One home per PR: a PR is requested again after my review, and it also has a local record | Unit test: `inbox.build` puts it once, in Needs my review, with "re-requested (you reviewed @1a2b3c4)" |
 | QR-18 *(v1.3, proposed)* | One thread per comment: a submitted note and its GitHub thread on the same line | Unit test: `conversation.match` links them; integration test: only the GitHub thread is rendered |
 | QR-19 *(v1.3, proposed)* | The LLM cannot post | Unit test: `prwalker_reply` on a `gh:` id creates a draft only; no tool reaches `githubWrite` |
+| QR-20 *(v1.4)* | Analyzers run only when the reviewer asks: a PR file is named `--fix.py`, and a repository sets `prwalker.analysis.custom` in `.vscode/settings.json` | Unit tests: `{files}` gives `./--fix.py`; `.cmd`/`.bat` are refused; no tool handler imports the runner. `package.json` test: `paths` and `custom` are machine-scoped |
+| QR-21 *(v1.4)* | Findings only on provable lines: the working tree is on another branch, CI ran on a merge commit that differs | Unit tests: the blob check drops differing files; findings outside the changed lines are filtered per mode |
+| QR-22 *(v1.4)* | Noise: a tool reports 400 findings, 200 of them for one rule | Unit test: at most 5 per rule and 50 in total are kept, errors first; the run row counts the rest |
 
 ## 11. Risks and technical debt
 
@@ -468,6 +537,11 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | *(v1.3)* Posted comments cannot be matched back (deleted on GitHub, read-back failed) | The local item stays visible with a "Posted" label and a link, so nothing disappears (DD-38) |
 | *(v1.3)* Overlap with the GitHub Pull Requests extension | PRWalker renders threads only on its own `prwalker-git` documents, never on working-tree files, so the two extensions never show the same thread twice in one editor. The inbox lists only the reviewer's own work |
 | *(v1.3)* The scope grows into a full GitHub client | DD-34 lists what is not built; new requests are judged against it |
+| *(v1.4)* A tool's output format changes (ruff, ESLint, Dart JSON) | SARIF where the tool offers it; parsers ignore unknown fields; a parse failure fails only that tool, with its reason; recorded outputs in tests |
+| *(v1.4)* A PR changes a config that a tool executes (`eslint.config.js`, `build.rs`) | Human-only runs and a consent that names those tools (DD-48); stdin mode uses the working tree's config |
+| *(v1.4)* CI line numbers come from the merge commit | Findings are kept only for files whose blob at the merge commit equals the head (DD-46) |
+| *(v1.4)* Workspace tools see no PR files because the PR is not checked out | The run row says how many files differ and which branch to check out; stdin tools and CI results still work |
+| *(v1.4)* Analyzer noise buries the walk | Changed-line filter, level, per-rule and total caps, collapsed threads, bulk Reject All (DD-49, DD-50) |
 
 ## 12. Glossary
 
@@ -496,3 +570,7 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | New reply *(v1.3)* | The newest comment of an unresolved thread the reviewer took part in is by someone else and newer than the reviewer last saw |
 | Archive *(v1.3)* | Local reviews whose PR is merged or closed, or whose branch is merged |
 | Changes since my review *(v1.3)* | A review of the range from the head of an earlier review to the current head |
+| Finding *(v1.4)* | A static-analysis result on a changed line, id `sa:<n>`, judged like an issue |
+| Preset *(v1.4)* | Built-in knowledge of one analyzer: files, mode, arguments, output format, marker |
+| Mode *(v1.4)* | `stdin` (head content piped in, any head) or `workspace` (the tool reads the working tree; only files equal to the head count) |
+| Blob check *(v1.4)* | Comparing a file's blob in the working tree or the merge commit with its blob at the pinned head |
