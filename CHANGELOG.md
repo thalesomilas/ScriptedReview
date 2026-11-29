@@ -2,6 +2,12 @@
 
 All notable changes to ScriptedReview (formerly PRWalker) are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## 1.6.1 — 2026-11-29
+
+### Changed
+
+- Version bump so an installed copy picks up the eyes activity bar icon. No behaviour change.
+
 ## 1.6.0 — 2026-11-29
 
 ### Changed

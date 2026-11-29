@@ -2,7 +2,7 @@
   "name": "scriptedreview",
   "displayName": "ScriptedReview",
   "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, static-analysis results on changed lines, one-key verdicts, live Q&A.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publisher": "thalesomilas",
   "icon": "media/icon.png",
   "license": "MIT",
