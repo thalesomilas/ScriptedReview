@@ -2,7 +2,7 @@
 
 All notable changes to ScriptedReview (formerly PRWalker) are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
-## Unreleased
+## 1.6.0 — 2026-11-29
 
 ### Changed
 
@@ -11,7 +11,7 @@ All notable changes to ScriptedReview (formerly PRWalker) are documented here. T
 
 ### Added
 
-- Logo: the ThalesoMilas mark in ink on a paper tile, as on the company site, with a dot on the seating row for the current step of the tour (`media/icon.png`). The activity bar uses a monochrome version (`media/activity.svg`).
+- Logo: a pair of eyes made from the ThalesoMilas mark, mirrored, in white on a transparent background (`media/icon.png`). The activity bar uses the same eyes in white (`media/activity.svg`).
 
 ## 1.4.0 — 2026-11-22
 
