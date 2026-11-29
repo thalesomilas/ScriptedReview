@@ -30,7 +30,7 @@ interface Parts {
 
 interface AddNoteArgs { file: string; line: number; endLine?: number; side?: 'base' | 'head'; body: string }
 
-const ASKED_KEY = 'prwalker.askedHeaderActions';
+const ASKED_KEY = 'scriptedreview.askedHeaderActions';
 
 function setContext(key: string, value: boolean): void {
   void vscode.commands.executeCommand('setContext', key, value);
@@ -46,19 +46,19 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   const completionShown = new Set<string>();
   const syncContext = () => {
     const pr = session.pr;
-    setContext('prwalker.hasPr', !!pr);
-    setContext('prwalker.hasWalk', !!session.tour);
-    setContext('prwalker.hasTour', !!session.tour);
-    setContext('prwalker.active', !!session.tour && !session.tour.stale);
-    setContext('prwalker.waiting', session.agentWaiting);
-    setContext('prwalker.hasPendingEvents', session.pendingEventCount > 0);
-    setContext('prwalker.hasAnalysis', !!session.analysis && (session.analysis.runs.length > 0 || session.analysis.findings.length > 0));
-    setContext('prwalker.canSubmit', !!pr && pr.spec.host === 'github' && !!pr.spec.number);
+    setContext('scriptedreview.hasPr', !!pr);
+    setContext('scriptedreview.hasWalk', !!session.tour);
+    setContext('scriptedreview.hasTour', !!session.tour);
+    setContext('scriptedreview.active', !!session.tour && !session.tour.stale);
+    setContext('scriptedreview.waiting', session.agentWaiting);
+    setContext('scriptedreview.hasPendingEvents', session.pendingEventCount > 0);
+    setContext('scriptedreview.hasAnalysis', !!session.analysis && (session.analysis.runs.length > 0 || session.analysis.findings.length > 0));
+    setContext('scriptedreview.canSubmit', !!pr && pr.spec.host === 'github' && !!pr.spec.number);
   };
   const syncConnected = () => {
     let on = false;
     try { on = connection.state.connected; } catch { on = false; }
-    setContext('prwalker.github.connected', on);
+    setContext('scriptedreview.github.connected', on);
   };
   syncContext();
   syncConnected();
@@ -70,7 +70,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       if (actions.opening) return;
       void (async () => {
         try {
-          await vscode.commands.executeCommand('workbench.view.extension.prwalker');
+          await vscode.commands.executeCommand('workbench.view.extension.scriptedreview');
           const first = session.tour?.steps.find((s) => s.kind === 'overview') ?? session.tour?.steps[0];
           if (first) await walker.openStep(first);
           await review.reveal();
@@ -100,7 +100,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   };
   const needStep = (arg: unknown): Step | undefined => {
     const s = resolveStep(arg);
-    if (!s) void vscode.window.showInformationMessage('PRWalker: no active step. Use Walk with Copilot… in the Review view first.');
+    if (!s) void vscode.window.showInformationMessage('ScriptedReview: no active step. Use Walk with Copilot… in the Review view first.');
     return s;
   };
   /** A finding from a link (id string), a tree node, a thread of the analysis controller, or a thread title button. */
@@ -139,7 +139,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (!n) return;
     lastNeed = n;
     if (n.kind === 'step') { const s = session.getStep(n.id); if (s) await walker.openStep(s); }
-    else await vscode.commands.executeCommand(n.kind === 'finding' ? 'prwalker.openFinding' : 'prwalker.openThread', n.id);
+    else await vscode.commands.executeCommand(n.kind === 'finding' ? 'scriptedreview.openFinding' : 'scriptedreview.openThread', n.id);
   };
   const canSubmit = (): boolean => {
     const pr = session.pr;
@@ -170,8 +170,8 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       return;
     }
     if (session.recordId !== captured) { info('That review is already closed.'); return; }
-    if (pick === 'Submit to GitHub…') await vscode.commands.executeCommand('prwalker.submitReview');
-    else if (pick === 'Finish Review') await vscode.commands.executeCommand('prwalker.finish');
+    if (pick === 'Submit to GitHub…') await vscode.commands.executeCommand('scriptedreview.submitReview');
+    else if (pick === 'Finish Review') await vscode.commands.executeCommand('scriptedreview.finish');
   };
   const atEnd = () => {
     if (session.complete) { void showCompletion(); return; }
@@ -183,7 +183,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     void vscode.window.showInformationMessage(text, ...(n > 0 ? ['Show Open Finding'] : []), 'Finish Review').then((pick) => {
       if (pick && session.recordId !== captured) { info('That review is already closed.'); return; }
       if (pick === 'Show Open Finding') void openFirstOpen();
-      else if (pick === 'Finish Review') void vscode.commands.executeCommand('prwalker.finish');
+      else if (pick === 'Finish Review') void vscode.commands.executeCommand('scriptedreview.finish');
     });
   };
   const advance = async () => {
@@ -194,7 +194,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     async (...a: A) => {
       try { return await fn(...a); } catch (e) {
         log.error(`${name} failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
-        void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+        void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
         return undefined;
       }
     };
@@ -204,7 +204,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (vscode.workspace.getConfiguration('workbench').get<boolean>('view.alwaysShowHeaderActions') === true) return;
     void context.globalState.update(ASKED_KEY, true);
     void vscode.window.showInformationMessage(
-      "Show PRWalker's side-bar buttons all the time? VS Code shows them only when the mouse is over the view.",
+      "Show ScriptedReview's side-bar buttons all the time? VS Code shows them only when the mouse is over the view.",
       'Show Always', 'Not Now').then((pick) => {
       if (pick === 'Show Always') {
         void vscode.workspace.getConfiguration('workbench').update('view.alwaysShowHeaderActions', true, vscode.ConfigurationTarget.Global);
@@ -217,17 +217,17 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   const stepIdArg = (arg: unknown): string | undefined => (typeof arg === 'string' && session.getStep(arg) ? arg : undefined);
 
   // ---- navigation (a step id argument moves relative to that step, so links in any thread behave as expected)
-  reg('prwalker.openStep', async (arg?: unknown) => {
+  reg('scriptedreview.openStep', async (arg?: unknown) => {
     const s = resolveStep(arg);
     if (s) await walker.openStep(s);
   });
-  reg('prwalker.next', async (arg?: unknown) => {
+  reg('scriptedreview.next', async (arg?: unknown) => {
     if (!session.tour || session.tour.stale) { await openNext(status.needs()); return; }
     const id = stepIdArg(arg);
     if (id) session.setCurrent(id);
     await advance();
   });
-  reg('prwalker.prev', async (arg?: unknown) => {
+  reg('scriptedreview.prev', async (arg?: unknown) => {
     if (!session.tour) return;
     const id = stepIdArg(arg);
     if (id) session.setCurrent(id);
@@ -236,7 +236,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   });
 
   // ---- verdicts
-  reg('prwalker.accept', async (arg?: unknown) => {
+  reg('scriptedreview.accept', async (arg?: unknown) => {
     const f = resolveFinding(arg);
     if (f) { session.setVerdict(f.id, 'accepted'); return; }
     const s = needStep(arg); if (!s) return;
@@ -244,7 +244,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     session.setVerdict(s.id, 'accepted');
     await advance();
   });
-  reg('prwalker.skip', async (arg?: unknown) => {
+  reg('scriptedreview.skip', async (arg?: unknown) => {
     const f = resolveFinding(arg);
     if (f) { session.setVerdict(f.id, 'skipped'); return; }
     const s = needStep(arg); if (!s) return;
@@ -252,7 +252,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     session.setVerdict(s.id, 'skipped');
     await advance();
   });
-  reg('prwalker.reject', async (arg?: unknown) => {
+  reg('scriptedreview.reject', async (arg?: unknown) => {
     const f = resolveFinding(arg);
     if (f) {
       const why = await pickReason(); if (!why) return;
@@ -267,7 +267,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   });
 
   // ---- conversation
-  reg('prwalker.ask', async (arg?: unknown) => {
+  reg('scriptedreview.ask', async (arg?: unknown) => {
     const f = resolveFinding(arg);
     if (f) {
       const q = await vscode.window.showInputBox({ prompt: 'Ask Copilot about this finding', placeHolder: f.ruleId ? `${f.tool} · ${f.ruleId}` : f.tool, ignoreFocusOut: true });
@@ -282,7 +282,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     session.ask(s.id, text.trim());
     callCopilot(deps);
   });
-  reg('prwalker.answer', async (arg?: unknown) => {
+  reg('scriptedreview.answer', async (arg?: unknown) => {
     const s = needStep(arg); if (!s) return;
     let text: string | undefined;
     const opts = s.question?.options ?? [];
@@ -302,7 +302,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     callCopilot(deps);
     await advance();
   });
-  reg('prwalker.modify', async (arg?: unknown, text?: unknown) => {
+  reg('scriptedreview.modify', async (arg?: unknown, text?: unknown) => {
     const f = resolveFinding(arg);
     if (f) {
       if (typeof text === 'string') { session.modify(f.id, text); return; }
@@ -314,7 +314,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     const s = needStep(arg); if (!s) return;
     if (typeof text === 'string') { session.modify(s.id, text); return; } // no-UI path (tests, other extensions)
     if (session.currentStepId !== s.id) await walker.openStep(s);
-    if (comments.startEdit(s.id)) return; // multi-line, in place; Save/Cancel are prwalker.saveEdit / cancelEdit
+    if (comments.startEdit(s.id)) return; // multi-line, in place; Save/Cancel are scriptedreview.saveEdit / cancelEdit
     // Steps without an anchored thread: single-line fallback.
     const typed = await vscode.window.showInputBox({
       prompt: 'Your version of the finding', value: (s.editedBody ?? s.body).replace(/\s*\n\s*/g, ' '), ignoreFocusOut: true,
@@ -327,7 +327,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     return id ? session.getStep(id) : undefined;
   };
   const bodyText = (comment: vscode.Comment) => (typeof comment.body === 'string' ? comment.body : comment.body.value).trim();
-  reg('prwalker.saveEdit', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.saveEdit', async (comment?: vscode.Comment) => {
     const fid = comment ? findings.idForComment(comment) : undefined;
     const fnd = fid ? session.getFinding(fid) : undefined;
     if (fnd && comment) {
@@ -341,14 +341,14 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     comments.endEdit(s.id);
     if (text && text !== (s.editedBody ?? s.body).trim()) session.modify(s.id, text);
   });
-  reg('prwalker.cancelEdit', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.cancelEdit', async (comment?: vscode.Comment) => {
     const fid = comment ? findings.idForComment(comment) : undefined;
     if (fid) { findings.endEdit(fid); return; }
     const s = editedStep(comment); if (s) comments.endEdit(s.id);
   });
 
   // ---- reply box of a step thread or a note thread: asks Copilot (DD-26, DD-29)
-  reg('prwalker.askReply', async (reply?: vscode.CommentReply) => {
+  reg('scriptedreview.askReply', async (reply?: vscode.CommentReply) => {
     const text = reply?.text?.trim();
     if (!reply?.thread || !text) return;
     const fid = findings.idFor(reply.thread);
@@ -359,7 +359,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     reply.text = '';
     callCopilot(deps);
   });
-  reg('prwalker.answerReply', async (reply?: vscode.CommentReply) => {
+  reg('scriptedreview.answerReply', async (reply?: vscode.CommentReply) => {
     const text = reply?.text?.trim();
     if (!reply?.thread || !text) return;
     const id = comments.stepIdFor(reply.thread);
@@ -370,7 +370,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   });
 
   // ---- reviewer comments: drafts, save, edit, delete with undo
-  reg('prwalker.saveNote', async (reply?: vscode.CommentReply) => {
+  reg('scriptedreview.saveNote', async (reply?: vscode.CommentReply) => {
     if (!reply?.thread) return;
     const text = reply.text?.trim();
     if (!text) { info('Write your comment first.'); return; }
@@ -380,25 +380,25 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     comments.disposeDraft(reply.thread);
     comments.syncNotes();
   });
-  reg('prwalker.cancelDraft', async (reply?: vscode.CommentReply) => {
+  reg('scriptedreview.cancelDraft', async (reply?: vscode.CommentReply) => {
     if (reply?.thread) comments.disposeDraft(reply.thread);
   });
-  reg('prwalker.editNote', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.editNote', async (comment?: vscode.Comment) => {
     const id = comment ? comments.noteIdForComment(comment) : undefined;
     if (id) comments.startNoteEdit(id);
   });
-  reg('prwalker.saveNoteEdit', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.saveNoteEdit', async (comment?: vscode.Comment) => {
     const id = comment ? comments.noteIdForComment(comment) : undefined;
     if (!id || !comment) return;
     const text = bodyText(comment);
     comments.endNoteEdit(id);
     if (text) session.editNote(id, text);
   });
-  reg('prwalker.cancelNoteEdit', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.cancelNoteEdit', async (comment?: vscode.Comment) => {
     const id = comment ? comments.noteIdForComment(comment) : undefined;
     if (id) comments.endNoteEdit(id);
   });
-  reg('prwalker.deleteNote', async (comment?: vscode.Comment) => {
+  reg('scriptedreview.deleteNote', async (comment?: vscode.Comment) => {
     const id = comment ? comments.noteIdForComment(comment) : undefined;
     const removed = id ? session.deleteNote(id) : undefined;
     if (!removed) return;
@@ -409,8 +409,8 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       comments.syncNotes();
     });
   });
-  reg('prwalker.addNote', async (arg?: unknown) => {
-    if (!session.pr) { info('PRWalker: open a pull request first.'); return; }
+  reg('scriptedreview.addNote', async (arg?: unknown) => {
+    if (!session.pr) { info('ScriptedReview: open a pull request first.'); return; }
     if (typeof arg === 'string') { // from a thread's action bar: a draft on the step's lines
       const s = session.getStep(arg);
       if (!s?.anchor) { info('This step has no lines to comment on.'); return; }
@@ -427,13 +427,13 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       return;
     }
     const ed = vscode.window.activeTextEditor;
-    if (!ed || !parseGitUri(ed.document.uri)) { info('PRWalker: open a PR diff and select the lines to comment on.'); return; }
+    if (!ed || !parseGitUri(ed.document.uri)) { info('ScriptedReview: open a PR diff and select the lines to comment on.'); return; }
     const anchor = anchorOfRange(session.pr, ed.document.uri, ed.selection);
-    if (!anchor) { info('PRWalker: this document has no lines to comment on.'); return; }
+    if (!anchor) { info('ScriptedReview: this document has no lines to comment on.'); return; }
     comments.startDraft(anchor);
   });
-  reg('prwalker.check', async () => {
-    if (!session.tour) { info('PRWalker: no active walk.'); return; }
+  reg('scriptedreview.check', async () => {
+    if (!session.tour) { info('ScriptedReview: no active walk.'); return; }
     const items = session.requestCheck();
     if (!items.length) { info('Nothing to check yet — accept, reject or skip a finding first.'); return; }
     callCopilot(deps);
@@ -467,21 +467,21 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       { title, placeHolder: 'Pick a review', matchOnDetail: true });
     return pick?.saved;
   };
-  reg('prwalker.openPullRequest', async (arg?: unknown) => actions.openPullRequest(arg));
-  reg('prwalker.replayReview', async (arg?: unknown) => {
+  reg('scriptedreview.openPullRequest', async (arg?: unknown) => actions.openPullRequest(arg));
+  reg('scriptedreview.replayReview', async (arg?: unknown) => {
     const s = await pickSaved(arg, 'Replay a saved review from the start');
     if (s) await actions.loadSaved(s, 'replay');
   });
-  reg('prwalker.refreshReviews', async () => { scheduler.request('manual'); });
-  reg('prwalker.connectGitHub', async () => { await connection.connect(); });
-  reg('prwalker.disconnectGitHub', async () => { await connection.disconnect(); });
-  reg('prwalker.cleanArchive', async () => { await inbox.cleanArchive(); });
-  reg('prwalker.markAllRead', async (arg?: unknown) => {
+  reg('scriptedreview.refreshReviews', async () => { scheduler.request('manual'); });
+  reg('scriptedreview.connectGitHub', async () => { await connection.connect(); });
+  reg('scriptedreview.disconnectGitHub', async () => { await connection.disconnect(); });
+  reg('scriptedreview.cleanArchive', async () => { await inbox.cleanArchive(); });
+  reg('scriptedreview.markAllRead', async (arg?: unknown) => {
     const a = Array.isArray(arg) ? arg[0] : arg;
     if (isRecord(a) && a.type === 'item' && isRecord(a.item)) await inbox.markAllRead(a.item as unknown as InboxItem);
     else await conversation.markAllRead();
   });
-  reg('prwalker.openOnGitHub', async (arg?: unknown) => {
+  reg('scriptedreview.openOnGitHub', async (arg?: unknown) => {
     const a = Array.isArray(arg) ? arg[0] : arg;
     let url: string | undefined;
     if (isRecord(a) && a.type === 'item' && isRecord(a.item)) url = itemUrl(a.item as unknown as InboxItem);
@@ -494,10 +494,10 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     if (url && /^https?:\/\//i.test(url)) await vscode.env.openExternal(vscode.Uri.parse(url));
     else info('This pull request has no page on GitHub.');
   });
-  reg('prwalker.openAbout', async () => { if (session.pr) await walker.showAbout(); });
-  reg('prwalker.walkWithCopilot', async () => { await actions.walkWithCopilot(); });
-  reg('prwalker.changesSince', async () => { await actions.changesSince(); });
-  reg('prwalker.deleteReview', async (arg?: unknown, selected?: unknown) => {
+  reg('scriptedreview.openAbout', async () => { if (session.pr) await walker.showAbout(); });
+  reg('scriptedreview.walkWithCopilot', async () => { await actions.walkWithCopilot(); });
+  reg('scriptedreview.changesSince', async () => { await actions.changesSince(); });
+  reg('scriptedreview.deleteReview', async (arg?: unknown, selected?: unknown) => {
     const nodes = Array.isArray(selected) && selected.length ? selected : [arg];
     const seen = new Set<string>();
     let list: SavedReview[] = [];
@@ -521,26 +521,26 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     inbox.refreshLocal();
     info(list.length === 1 ? 'Review deleted.' : `${list.length} reviews deleted.`);
   });
-  reg('prwalker.openReport', async (arg?: unknown) => {
+  reg('scriptedreview.openReport', async (arg?: unknown) => {
     const given = savedOfArg(arg)[0];
     if (given) {
       if (!given.summary.report) { info('This review has no report yet. Open it to move it to the review folder.'); return; }
       await actions.openFile(given.summary.report);
       return;
     }
-    if (!session.hasReview) { info('PRWalker: this pull request has no review yet.'); return; }
+    if (!session.hasReview) { info('ScriptedReview: this pull request has no review yet.'); return; }
     if (!(await writer.saveNow())) {
-      void vscode.window.showWarningMessage(`PRWalker could not save the review: ${writer.lastError ?? 'unknown error'}`);
+      void vscode.window.showWarningMessage(`ScriptedReview could not save the review: ${writer.lastError ?? 'unknown error'}`);
     }
     const report = await actions.reportOfOpen();
     if (!report) { info('The review report has not been saved yet.'); return; }
     await actions.openFile(report);
   });
-  reg('prwalker.revealReview', async (arg?: unknown) => {
+  reg('scriptedreview.revealReview', async (arg?: unknown) => {
     const given = savedOfArg(arg)[0];
     let file = given?.summary.file;
     if (!file) {
-      if (!session.hasReview) { info('PRWalker: this pull request has no review yet.'); return; }
+      if (!session.hasReview) { info('ScriptedReview: this pull request has no review yet.'); return; }
       await writer.saveNow();
       if (writer.lastDir) file = path.join(writer.lastDir, RECORD_FILE);
     }
@@ -549,49 +549,49 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
   });
 
   // ---- static analysis (v1.4, DD-45 … DD-52)
-  reg('prwalker.runAnalysis', async () => { await analysis.run(); });
-  reg('prwalker.importSarif', async () => { await analysis.importSarif(); });
-  reg('prwalker.clearAnalysis', async () => { session.clearAnalysis(); });
-  reg('prwalker.resetAnalysisConsent', async () => { await analysis.resetConsent(); });
+  reg('scriptedreview.runAnalysis', async () => { await analysis.run(); });
+  reg('scriptedreview.importSarif', async () => { await analysis.importSarif(); });
+  reg('scriptedreview.clearAnalysis', async () => { session.clearAnalysis(); });
+  reg('scriptedreview.resetAnalysisConsent', async () => { await analysis.resetConsent(); });
   const toolOf = (arg: unknown): string | undefined => {
     const a = Array.isArray(arg) ? arg[0] : arg;
     return isRecord(a) && a.type === 'tool' && typeof a.tool === 'string' ? a.tool : undefined;
   };
   const pendingOf = (tool: string): string[] => session.findings.filter((f) => f.tool === tool && f.verdict === 'pending' && !f.gone).map((f) => f.id);
-  reg('prwalker.acceptAllFindings', async (arg?: unknown) => {
+  reg('scriptedreview.acceptAllFindings', async (arg?: unknown) => {
     const tool = toolOf(arg); if (!tool) return;
     const ids = pendingOf(tool);
     if (ids.length) session.setFindingVerdicts(ids, 'accepted');
   });
-  reg('prwalker.rejectAllFindings', async (arg?: unknown) => {
+  reg('scriptedreview.rejectAllFindings', async (arg?: unknown) => {
     const tool = toolOf(arg); if (!tool) return;
     const ids = pendingOf(tool);
     if (!ids.length) return;
     const why = await pickReason(); if (!why) return;
     session.setFindingVerdicts(ids, 'rejected', why.reason);
   });
-  reg('prwalker.openFinding', async (arg?: unknown) => {
+  reg('scriptedreview.openFinding', async (arg?: unknown) => {
     const f = resolveFinding(arg);
     if (!f) return;
-    await vscode.commands.executeCommand('prwalker.openLocation', { file: f.anchor.file, line: f.anchor.line, side: 'head' });
+    await vscode.commands.executeCommand('scriptedreview.openLocation', { file: f.anchor.file, line: f.anchor.line, side: 'head' });
     findings.expand(f.id);
   });
-  reg('prwalker.openRuleDocs', async (arg?: unknown) => {
+  reg('scriptedreview.openRuleDocs', async (arg?: unknown) => {
     const url = resolveFinding(arg)?.helpUri;
     if (url && /^https?:\/\//i.test(url)) await vscode.env.openExternal(vscode.Uri.parse(url));
     else info('This finding has no rule documentation.');
   });
 
   // ---- chat
-  reg('prwalker.sendToCopilot', async () => { await openChat(deps, continuePrompt()); });
+  reg('scriptedreview.sendToCopilot', async () => { await openChat(deps, continuePrompt()); });
   /** Palette entry for chat-first users: Find…, then Walk with Copilot… (DD-35). */
-  reg('prwalker.reviewPR', async () => {
-    const opened = await vscode.commands.executeCommand<boolean>('prwalker.find');
+  reg('scriptedreview.reviewPR', async () => {
+    const opened = await vscode.commands.executeCommand<boolean>('scriptedreview.find');
     if (opened && session.pr && !session.tour) await actions.walkWithCopilot();
   });
 
   // ---- finish and close (DD-30, DD-32, DD-35): both close the PR; Finish marks the review completed
-  reg('prwalker.finish', async () => {
+  reg('scriptedreview.finish', async () => {
     if (!session.pr) return;
     let mode: 'complete' | 'close' = 'complete';
     if (session.tour && !session.complete) {
@@ -606,12 +606,12 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
     }
     await actions.closeSession(mode, true);
   });
-  reg('prwalker.closeReview', async () => {
+  reg('scriptedreview.closeReview', async () => {
     if (session.pr) await actions.closeSession('close', true);
   });
 
   // ---- navigation to code
-  reg('prwalker.openWorkingFile', async () => {
+  reg('scriptedreview.openWorkingFile', async () => {
     const pr = session.pr;
     if (!pr) return;
     let file: string | undefined; let line = 1;
@@ -639,7 +639,7 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       void vscode.window.showWarningMessage(`File not found in the working tree: ${file}`);
     }
   });
-  reg('prwalker.openLocation', async (arg?: unknown) => {
+  reg('scriptedreview.openLocation', async (arg?: unknown) => {
     const pr = session.pr;
     let a: unknown = Array.isArray(arg) ? arg[0] : arg;
     if (typeof a === 'string') { try { a = JSON.parse(a); } catch { return; } }
@@ -656,10 +656,10 @@ export function registerCommands(deps: ExtensionDeps, parts: Parts): void {
       await vscode.window.showTextDocument(uri, { preview: true, selection: range });
     }
   });
-  reg('prwalker.setGitLabToken', async () => {
+  reg('scriptedreview.setGitLabToken', async () => {
     const token = await vscode.window.showInputBox({ prompt: 'GitLab personal access token (read_api)', password: true, ignoreFocusOut: true });
     if (!token) return;
-    await context.secrets.store('prwalker.gitlabToken', token.trim());
-    void vscode.window.showInformationMessage('PRWalker: GitLab token saved.');
+    await context.secrets.store('scriptedreview.gitlabToken', token.trim());
+    void vscode.window.showInformationMessage('ScriptedReview: GitLab token saved.');
   });
 }

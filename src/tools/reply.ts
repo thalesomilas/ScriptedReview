@@ -14,7 +14,7 @@ export const handler: Handler = (deps, input) =>
       if (!deps.session.reply(r.stepId, (r.body as string).trim(), assessment)) {
         return toolError(`could not create a draft for '${r.stepId}'.`, "use the thread id exactly as given in the thread event (gh:<id>).");
       }
-      return `OK: draft created in thread ${r.stepId}; the reviewer edits and posts it. next: call prwalker_awaitHuman again.`;
+      return `OK: draft created in thread ${r.stepId}; the reviewer edits and posts it. next: call scriptedreview_awaitHuman again.`;
     }
     const tour = deps.session.tour;
     if (!tour && deps.session.notes.length === 0 && deps.session.findings.length === 0) return NO_TOUR;
@@ -26,7 +26,7 @@ export const handler: Handler = (deps, input) =>
       const ids = [...(tour?.steps ?? []).slice(0, 12).map((s) => s.id), ...deps.session.notes.map((n) => n.id), ...found].join(', ');
       return toolError(`unknown step, note or finding '${r.stepId}'.`, `use one of: ${ids}${(tour?.steps.length ?? 0) > 12 ? ', …' : ''}.`);
     }
-    return `OK: reply posted on ${r.stepId}. next: call prwalker_awaitHuman again.`;
+    return `OK: reply posted on ${r.stepId}. next: call scriptedreview_awaitHuman again.`;
   });
 
-export const prepareInvocation: Prepare = () => ({ invocationMessage: 'Replying in the PRWalker thread…' });
+export const prepareInvocation: Prepare = () => ({ invocationMessage: 'Replying in the ScriptedReview thread…' });

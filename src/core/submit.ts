@@ -246,7 +246,7 @@ export function buildReviewPayload(
   counts.comments = comments.length;
   counts.moved = moved.length;
 
-  const paragraphs = [`PRWalker review of ${rec.tour?.title || rec.pr.title || rec.pr.id}: ${findings} findings, ${counts.notes} notes${counts.findings > 0 ? `, ${counts.findings} analyzer findings` : ''}.`];
+  const paragraphs = [`ScriptedReview review of ${rec.tour?.title || rec.pr.title || rec.pr.id}: ${findings} findings, ${counts.notes} notes${counts.findings > 0 ? `, ${counts.findings} analyzer findings` : ''}.`];
   if (moved.length > 0) {
     const lines = moved.map((m) => `- \`${m.file}:${m.line}\` — ${m.title}`);
     paragraphs.push(['Comments outside the diff:', ...lines].join('\n'));

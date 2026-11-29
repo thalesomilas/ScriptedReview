@@ -86,7 +86,7 @@ describe('loadPr for a GitHub PR from a local "remote" (FR-02)', () => {
 
   beforeAll(() => {
     // Bare remote that carries the PR head under refs/pull/5/head.
-    remote = makeRepo('prwalker-remote-');
+    remote = makeRepo('scriptedreview-remote-');
     remote.write('a.txt', 'one\n');
     remote.commit('base');
     remote.git('checkout', '-q', '-b', 'pr-branch');
@@ -100,7 +100,7 @@ describe('loadPr for a GitHub PR from a local "remote" (FR-02)', () => {
 
     // Local clone-like repo whose main is the same commit as the remote's main,
     // so the merge-base of the PR head is well defined.
-    repo = makeRepo('prwalker-local-');
+    repo = makeRepo('scriptedreview-local-');
     repo.git('remote', 'add', 'origin', bare);
     repo.git('fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
     const mainSha = repo.git('rev-parse', 'refs/remotes/origin/main');
@@ -113,7 +113,7 @@ describe('loadPr for a GitHub PR from a local "remote" (FR-02)', () => {
     remote?.cleanup();
   });
 
-  it('fetches refs/pull/5/head into refs/prwalker/pr/5 and loads it', async () => {
+  it('fetches refs/pull/5/head into refs/scriptedreview/pr/5 and loads it', async () => {
     const bare = (remote as TempRepo & { bare: string }).bare;
     // Publish the PR head to the remote under refs/pull/5/head.
     execFileSync('git', ['-C', bare, 'update-ref', 'refs/pull/5/head', execFileSync('git', ['-C', remote.root, 'rev-parse', 'pr-branch'], { encoding: 'utf8' }).trim()]);
@@ -124,6 +124,6 @@ describe('loadPr for a GitHub PR from a local "remote" (FR-02)', () => {
     expect(pr.spec.host).toBe('github');
     expect(pr.spec.number).toBe(5);
     expect(pr.files.map((f) => f.path)).toContain('a.txt');
-    expect(repo.git('rev-parse', '--verify', 'refs/prwalker/pr/5')).toBe(pr.headSha);
+    expect(repo.git('rev-parse', '--verify', 'refs/scriptedreview/pr/5')).toBe(pr.headSha);
   });
 });

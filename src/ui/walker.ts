@@ -86,7 +86,7 @@ export class Walker {
       editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
     } catch (e) {
       log.error(`openStep failed: ${String(e)}`);
-      void vscode.window.showErrorMessage(`PRWalker: could not open step (${e instanceof Error ? e.message : String(e)})`);
+      void vscode.window.showErrorMessage(`ScriptedReview: could not open step (${e instanceof Error ? e.message : String(e)})`);
     }
   }
 }

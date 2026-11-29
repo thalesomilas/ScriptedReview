@@ -18,7 +18,7 @@ import { getFileDiff } from '../core/loader';
 import { fetchCiFindings } from '../host/githubChecks';
 import { resolveTool, runTool, type ResolvedTool, type ToolContext } from '../host/toolRunner';
 
-export const CONSENT_KEY = 'prwalker.analysis.consent';
+export const CONSENT_KEY = 'scriptedreview.analysis.consent';
 
 interface Consent { accepted: string[]; declined: string[] }
 
@@ -38,7 +38,7 @@ const FILTERS: AnalysisFilter[] = ['added', 'diffContext', 'file'];
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
-/** prwalker.analysis.custom entries → AnalyzerSpec (command[0] → command, the rest → args). Malformed entries are dropped. */
+/** scriptedreview.analysis.custom entries → AnalyzerSpec (command[0] → command, the rest → args). Malformed entries are dropped. */
 export function customSpecs(raw: unknown): AnalyzerSpec[] {
   const out: AnalyzerSpec[] = [];
   if (!Array.isArray(raw)) return out;
@@ -62,7 +62,7 @@ export function customSpecs(raw: unknown): AnalyzerSpec[] {
 }
 
 export function readAnalysisSettings(): AnalysisSettings {
-  const cfg = vscode.workspace.getConfiguration('prwalker.analysis');
+  const cfg = vscode.workspace.getConfiguration('scriptedreview.analysis');
   const num = (key: string, def: number, min: number, max: number): number => {
     const v = cfg.get<number>(key, def);
     return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.trunc(v))) : def;
@@ -104,7 +104,7 @@ export function cheapPlanNames(pr: PrInfo): string[] {
 const firstLine = (text: string): string => (text.split(/\r?\n/).find((l) => l.trim()) ?? '').trim().slice(0, 200);
 
 function branchOf(pr: PrInfo): string {
-  const ref = (pr.spec.headRef ?? '').replace(/^refs\/(heads|prwalker)\//, '');
+  const ref = (pr.spec.headRef ?? '').replace(/^refs\/(heads|scriptedreview)\//, '');
   return ref || pr.headSha.slice(0, 7);
 }
 
@@ -137,7 +137,7 @@ export class AnalysisController {
 
   async resetConsent(): Promise<void> {
     await this.deps.context.workspaceState.update(CONSENT_KEY, undefined);
-    void vscode.window.showInformationMessage('PRWalker: static-analysis consent was reset. The next run asks again.');
+    void vscode.window.showInformationMessage('ScriptedReview: static-analysis consent was reset. The next run asks again.');
   }
 
   /** Returns the names of local tools that may not run (declined), or undefined when the reviewer cancelled the run. */
@@ -184,7 +184,7 @@ export class AnalysisController {
   async run(): Promise<void> {
     const { session, log } = this.deps;
     const pr = session.pr;
-    if (!pr) { void vscode.window.showInformationMessage('PRWalker: open a pull request first.'); return; }
+    if (!pr) { void vscode.window.showInformationMessage('ScriptedReview: open a pull request first.'); return; }
     if (this.running) { void vscode.window.showInformationMessage('Static analysis is already running.'); return; }
     this.running = true;
     try { await this.runInner(pr); } finally { this.running = false; }
@@ -293,7 +293,7 @@ export class AnalysisController {
     this.finish(pr, rows, settings.limits, 'replace');
     const runs = rows.map((r) => r.run);
     if (runs.length && runs.every((r) => r.status === 'failed')) {
-      void vscode.window.showInformationMessage('All analyzers failed — see the PRWalker output', 'Show Output').then((p) => { if (p) this.deps.log.show(true); });
+      void vscode.window.showInformationMessage('All analyzers failed — see the ScriptedReview output', 'Show Output').then((p) => { if (p) this.deps.log.show(true); });
     }
   }
 
@@ -439,7 +439,7 @@ export class AnalysisController {
     if (files.length && !signal.aborted) {
       try {
         const remote = pr.spec.remote ?? 'origin';
-        const ref = `refs/prwalker/pr/${link.number}-merge`;
+        const ref = `refs/scriptedreview/pr/${link.number}-merge`;
         await fetchRef(git, remote, `+refs/pull/${link.number}/merge:${ref}`);
         const mergeSha = await revParse(git, ref);
         if (!mergeSha) throw new Error('merge commit not found');
@@ -466,7 +466,7 @@ export class AnalysisController {
   async importSarif(): Promise<void> {
     const { session, log } = this.deps;
     const pr = session.pr;
-    if (!pr) { void vscode.window.showInformationMessage('PRWalker: open a pull request first.'); return; }
+    if (!pr) { void vscode.window.showInformationMessage('ScriptedReview: open a pull request first.'); return; }
     const picked = await vscode.window.showOpenDialog({
       canSelectMany: true, canSelectFiles: true, canSelectFolders: false, openLabel: 'Import SARIF',
       filters: { SARIF: ['sarif', 'json'] }, title: 'Import SARIF results',
@@ -476,7 +476,7 @@ export class AnalysisController {
     const git = await this.deps.getGit();
     const ranges = await this.rangesFor(pr, settings.limits.filter, git);
     let mergeSha: string | undefined;
-    if (pr.link) mergeSha = await revParse(git, `refs/prwalker/pr/${pr.link.number}-merge`).catch(() => undefined);
+    if (pr.link) mergeSha = await revParse(git, `refs/scriptedreview/pr/${pr.link.number}-merge`).catch(() => undefined);
     const rows: Gathered[] = [];
     const at = new Date().toISOString();
     for (const uri of picked) {

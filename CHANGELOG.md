@@ -1,6 +1,17 @@
 # Changelog
 
-All notable changes to PRWalker are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
+All notable changes to ScriptedReview (formerly PRWalker) are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
+
+## Unreleased
+
+### Changed
+
+- Renamed from PRWalker to ScriptedReview. The extension id is now `thalesomilas.scriptedreview`, and commands, settings, Copilot tool names (`scriptedreview_*`), the `scriptedreview-git:` URI scheme and the side bar are all under the new name. Earlier entries below keep the old names because they describe past releases.
+- Publisher is `thalesomilas`.
+
+### Added
+
+- Logo: the ThalesoMilas mark in ink on a paper tile, as on the company site, with a dot on the seating row for the current step of the tour (`media/icon.png`). The activity bar uses a monochrome version (`media/activity.svg`).
 
 ## 1.4.0 — 2026-11-22
 

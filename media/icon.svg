@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="ScriptedReview">
+  <!-- A pair of eyes made from the ThalesoMilas mark: the left eye is the mark, the right eye is the same mark mirrored. No background. -->
+  <g fill="none" stroke="#101513" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(32.8 64) scale(1.6) translate(-22 -22)">
+      <circle cx="22" cy="22" r="17"/>
+      <path d="M5 22H39L13.5 7.28Z"/>
+      <path d="M11.75 10.31 14.78 12.06 16.53 9.03"/>
+      <path d="M10 22A12 12 0 0 0 34 22"/>
+      <path d="M15 22A7 7 0 0 0 29 22"/>
+    </g>
+    <g transform="translate(95.2 64) scale(-1.6 1.6) translate(-22 -22)">
+      <circle cx="22" cy="22" r="17"/>
+      <path d="M5 22H39L13.5 7.28Z"/>
+      <path d="M11.75 10.31 14.78 12.06 16.53 9.03"/>
+      <path d="M10 22A12 12 0 0 0 34 22"/>
+      <path d="M15 22A7 7 0 0 0 29 22"/>
+    </g>
+  </g>
+  <!-- Pupils: the centre dot of each mark. -->
+  <circle cx="32.8" cy="64" r="2.6" fill="#101513"/>
+  <circle cx="95.2" cy="64" r="2.6" fill="#101513"/>
+</svg>

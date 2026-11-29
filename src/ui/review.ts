@@ -69,13 +69,13 @@ function words(text: string, max: number): string {
 
 /**
  * The Review view (DD-36): the open PR with About, Walk, Files, My comments, Conversation and Submit.
- * It is shown only while a PR is open (`prwalker.hasPr`).
+ * It is shown only while a PR is open (`scriptedreview.hasPr`).
  */
 export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<ReviewNode | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
   readonly view: vscode.TreeView<ReviewNode>;
-  private readonly decorations = new RowDecorations('prwalker-row');
+  private readonly decorations = new RowDecorations('scriptedreview-row');
   private readonly disposables: Array<{ dispose(): void }> = [];
   private timer: NodeJS.Timeout | undefined;
 
@@ -84,7 +84,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     private readonly threads: GitHubThreads,
     private readonly inbox: InboxView,
   ) {
-    this.view = vscode.window.createTreeView<ReviewNode>('prwalker.review', { treeDataProvider: this, showCollapseAll: false });
+    this.view = vscode.window.createTreeView<ReviewNode>('scriptedreview.review', { treeDataProvider: this, showCollapseAll: false });
     this.disposables.push(
       this.decorations,
       deps.session.onDidChange((c) => { if (c.kind === 'pr' && !deps.session.pr) return; this.schedule(); }),
@@ -115,7 +115,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     const id = this.deps.session.currentStepId;
     try {
       if (id && this.deps.session.tour) await this.view.reveal({ type: 'step', id }, { select: true, focus: false, expand: true });
-      else await vscode.commands.executeCommand('prwalker.review.focus');
+      else await vscode.commands.executeCommand('scriptedreview.review.focus');
     } catch (e) { this.deps.log.debug(`review reveal failed: ${String(e)}`); }
   }
 
@@ -181,14 +181,14 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
     for (const f of pr?.files ?? []) {
       const c = cov?.get(f.path);
       if (c === 'unread' || c === 'unknown') {
-        entries.push([this.decorations.uri('file', f.path), { badge: '○', color: new vscode.ThemeColor('prwalker.attentionForeground'), tooltip: c === 'unread' ? 'Copilot did not read its diff' : 'not in the walk' }]);
+        entries.push([this.decorations.uri('file', f.path), { badge: '○', color: new vscode.ThemeColor('scriptedreview.attentionForeground'), tooltip: c === 'unread' ? 'Copilot did not read its diff' : 'not in the walk' }]);
       }
     }
     for (const p of this.threads.groups().open) {
-      if (p.isNew) entries.push([this.decorations.uri('thread', p.thread.id), { badge: '●', color: new vscode.ThemeColor('prwalker.attentionForeground'), tooltip: 'new reply' }]);
+      if (p.isNew) entries.push([this.decorations.uri('thread', p.thread.id), { badge: '●', color: new vscode.ThemeColor('scriptedreview.attentionForeground'), tooltip: 'new reply' }]);
     }
     for (const p of this.threads.groups().outdated) {
-      if (p.isNew) entries.push([this.decorations.uri('thread', p.thread.id), { badge: '●', color: new vscode.ThemeColor('prwalker.attentionForeground'), tooltip: 'new reply' }]);
+      if (p.isNew) entries.push([this.decorations.uri('thread', p.thread.id), { badge: '●', color: new vscode.ThemeColor('scriptedreview.attentionForeground'), tooltip: 'new reply' }]);
     }
     this.decorations.set(entries);
   }
@@ -260,7 +260,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         const dels = pr.files.reduce((x, f) => x + Math.max(0, f.deletions), 0);
         item.description = `${pr.author ? `${pr.author} · ` : ''}${pr.commits.length} commit${pr.commits.length === 1 ? '' : 's'} · +${adds} −${dels}`;
         item.iconPath = new vscode.ThemeIcon('info');
-        item.command = { command: 'prwalker.openAbout', title: 'About this PR' };
+        item.command = { command: 'scriptedreview.openAbout', title: 'About this PR' };
         item.contextValue = 'about';
         return item;
       }
@@ -269,7 +269,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         const item = mk(`Changes since your review${e ? ` @${e.summary.headSha.slice(0, 7)}` : ''}`);
         item.id = 'rv:since';
         item.iconPath = new vscode.ThemeIcon('history');
-        item.command = { command: 'prwalker.changesSince', title: 'Changes since your review' };
+        item.command = { command: 'scriptedreview.changesSince', title: 'Changes since your review' };
         item.contextValue = 'since';
         return item;
       }
@@ -278,7 +278,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.id = 'rv:walkWith';
         item.iconPath = new vscode.ThemeIcon('sparkle');
         item.description = 'guided steps';
-        item.command = { command: 'prwalker.walkWithCopilot', title: 'Walk with Copilot' };
+        item.command = { command: 'scriptedreview.walkWithCopilot', title: 'Walk with Copilot' };
         item.contextValue = 'walkWith';
         return item;
       }
@@ -317,8 +317,8 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         const posted = step.posted ? this.threads.groups() : undefined;
         const gh = posted ? [...posted.open, ...posted.resolved, ...posted.outdated].find((p) => p.postedFrom === step.id) : undefined;
         item.command = gh
-          ? { command: 'prwalker.openThread', title: 'Open Thread', arguments: [gh.thread.id] }
-          : { command: 'prwalker.openStep', title: 'Open Step', arguments: [step.id] };
+          ? { command: 'scriptedreview.openThread', title: 'Open Thread', arguments: [gh.thread.id] }
+          : { command: 'scriptedreview.openStep', title: 'Open Step', arguments: [step.id] };
         return item;
       }
       case 'files': {
@@ -347,7 +347,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.iconPath = new vscode.ThemeIcon(FILE_ICONS[f.status] ?? 'diff-modified');
         item.resourceUri = this.decorations.uri('file', f.path);
         item.contextValue = 'file';
-        item.command = { command: 'prwalker.openChangedFile', title: 'Open Diff', arguments: [f.path] };
+        item.command = { command: 'scriptedreview.openChangedFile', title: 'Open Diff', arguments: [f.path] };
         return item;
       }
       case 'analysis': {
@@ -359,7 +359,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
           item.description = names.length ? names.join(', ') : 'no analyzer applies';
           item.iconPath = new vscode.ThemeIcon('beaker');
           item.contextValue = 'analysisIdle';
-          item.command = { command: 'prwalker.runAnalysis', title: 'Run Static Analysis' };
+          item.command = { command: 'scriptedreview.runAnalysis', title: 'Run Static Analysis' };
           return item;
         }
         const live = a.findings.filter((f) => !f.gone);
@@ -392,7 +392,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.iconPath = new vscode.ThemeIcon(ic.icon, ic.color ? new vscode.ThemeColor(ic.color) : undefined);
         item.tooltip = [`${f.tool}${f.ruleId ? ` · ${f.ruleId}` : ''} · ${f.level}`, words(f.message, 400), `${f.anchor.file}:${f.anchor.line}`].join(String.fromCharCode(10));
         item.contextValue = f.helpUri && /^https?:[/][/]/i.test(f.helpUri) ? 'finding docs' : 'finding';
-        item.command = { command: 'prwalker.openFinding', title: 'Open Finding', arguments: [f.id] };
+        item.command = { command: 'scriptedreview.openFinding', title: 'Open Finding', arguments: [f.id] };
         return item;
       }
       case 'run': {
@@ -422,7 +422,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.description = `${note.anchor.file.split('/').pop()}:${note.anchor.line}`;
         item.iconPath = new vscode.ThemeIcon('comment');
         item.contextValue = 'note';
-        item.command = { command: 'prwalker.openLocation', title: 'Open', arguments: [{ file: note.anchor.file, line: note.anchor.line, side: note.anchor.side ?? 'head' }] };
+        item.command = { command: 'scriptedreview.openLocation', title: 'Open', arguments: [{ file: note.anchor.file, line: note.anchor.line, side: note.anchor.side ?? 'head' }] };
         return item;
       }
       case 'conv': {
@@ -459,7 +459,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         tip.isTrusted = false;
         item.tooltip = tip;
         item.contextValue = ['thread', t.isResolved ? 'resolved' : 'open', p.placement.kind === 'outdated' ? 'outdated' : ''].filter(Boolean).join(' ');
-        item.command = { command: 'prwalker.openThread', title: 'Open Thread', arguments: [t.id] };
+        item.command = { command: 'scriptedreview.openThread', title: 'Open Thread', arguments: [t.id] };
         return item;
       }
       case 'submit': {
@@ -468,7 +468,7 @@ export class ReviewView implements vscode.TreeDataProvider<ReviewNode>, vscode.D
         item.id = 'rv:submit';
         item.description = ready ? `${ready} comment${ready === 1 ? '' : 's'} ready` : 'approve or comment';
         item.iconPath = new vscode.ThemeIcon('cloud-upload');
-        item.command = { command: 'prwalker.submitReview', title: 'Submit to GitHub' };
+        item.command = { command: 'scriptedreview.submitReview', title: 'Submit to GitHub' };
         item.contextValue = 'submit';
         return item;
       }

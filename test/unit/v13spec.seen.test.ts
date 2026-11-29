@@ -16,7 +16,7 @@ const B = 'https://github.com|acme/api#42|T2';
 const OTHER_PR = 'https://github.com|acme/api#420|T1';
 
 describe('SeenStore (DD-37)', () => {
-  it('stores markSeen entries under the prwalker.seen key', async () => {
+  it('stores markSeen entries under the scriptedreview.seen key', async () => {
     const { store, raw } = memoryStore();
     const seen = new SeenStore(store);
     await seen.markSeen([{ key: A, at: '2026-11-20T10:00:00.000Z' }]);

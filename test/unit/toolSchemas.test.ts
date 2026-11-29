@@ -42,9 +42,9 @@ function walk(schema: Schema, at: string, problems: string[]): void {
 }
 
 describe('languageModelTools contributions', () => {
-  it('contributes exactly the six prwalker tools', () => {
+  it('contributes exactly the six scriptedreview tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['prwalker_awaitHuman', 'prwalker_editTour', 'prwalker_getDiff', 'prwalker_loadPR', 'prwalker_reply', 'prwalker_startTour'],
+      ['scriptedreview_awaitHuman', 'scriptedreview_editTour', 'scriptedreview_getDiff', 'scriptedreview_loadPR', 'scriptedreview_reply', 'scriptedreview_startTour'],
     );
   });
 
@@ -84,7 +84,7 @@ describe('languageModelTools contributions', () => {
   it('stays within the per-request token budget and keeps the loop hints', () => {
     const total = tools.reduce((n, t) => n + t.modelDescription.length + JSON.stringify(t.inputSchema).length, 0);
     expect(total).toBeLessThanOrEqual(6600);
-    expect(tools.find((t) => t.name === 'prwalker_awaitHuman')?.modelDescription).toContain('next:');
-    expect(tools.find((t) => t.name === 'prwalker_reply')?.modelDescription).toContain('DRAFT');
+    expect(tools.find((t) => t.name === 'scriptedreview_awaitHuman')?.modelDescription).toContain('next:');
+    expect(tools.find((t) => t.name === 'scriptedreview_reply')?.modelDescription).toContain('DRAFT');
   });
 });

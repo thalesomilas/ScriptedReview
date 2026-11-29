@@ -21,7 +21,7 @@ export function errorText(e: unknown): string {
 }
 
 export function cfg(): vscode.WorkspaceConfiguration {
-  return vscode.workspace.getConfiguration('prwalker');
+  return vscode.workspace.getConfiguration('scriptedreview');
 }
 
 export function getLimits(): Limits {
@@ -41,8 +41,8 @@ export function getLimits(): Limits {
   };
 }
 
-export const NO_PR = toolError('no PR is loaded.', "call prwalker_loadPR first (with 'pr' or 'head'/'base').");
-export const NO_TOUR = toolError('no tour is running.', 'call prwalker_startTour first.');
+export const NO_PR = toolError('no PR is loaded.', "call scriptedreview_loadPR first (with 'pr' or 'head'/'base').");
+export const NO_TOUR = toolError('no tour is running.', 'call scriptedreview_startTour first.');
 
 export function isRec(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);

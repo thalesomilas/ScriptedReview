@@ -36,7 +36,7 @@ export interface ReviewSummary {
 }
 
 const KEY_MAX = 60;
-const REF_PREFIXES = [/^refs\/heads\//, /^refs\/prwalker\//, /^refs\/remotes\/[^/]+\//];
+const REF_PREFIXES = [/^refs\/heads\//, /^refs\/scriptedreview\//, /^refs\/remotes\/[^/]+\//];
 
 function stripRef(ref: string): string {
   let out = ref;
@@ -302,7 +302,7 @@ export async function deleteReview(summary: Pick<ReviewSummary, 'dir' | 'file' |
     return;
   }
   if (path.basename(summary.file) !== RECORD_FILE || path.dirname(path.resolve(summary.file)) !== path.resolve(summary.dir)) {
-    throw new Error(`Refusing to delete ${summary.dir}: it is not a PRWalker review folder.`);
+    throw new Error(`Refusing to delete ${summary.dir}: it is not a ScriptedReview review folder.`);
   }
   await settled(); // a save in flight would recreate the files
   const dir = path.resolve(summary.dir);

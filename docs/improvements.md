@@ -1,4 +1,4 @@
-# PRWalker — Improvements (low-hanging fruit)
+# ScriptedReview — Improvements (low-hanging fruit)
 
 2026-11-28 · against v1.4.0 (`feature/v1.4-static-analysis`)
 
@@ -21,18 +21,18 @@ Do 3 first, because it fixes a broken v1.4 flow, then 1, because it pays on ever
 #### Evidence
 
 - The model gets `modelDescription` + `inputSchema` per tool: 7,292 chars over six tools, about 1,800 tokens, on every agent request.
-- `prwalker_awaitHuman` (910 chars) lists what to do for each event kind. `nextAction` ([format.ts:243-261](../src/core/format.ts)) already says the same in each result's `next:` line, when the event arrives.
-- `prwalker_reply` (503) repeats its own schema's `stepId` and `assessment` descriptions.
+- `scriptedreview_awaitHuman` (910 chars) lists what to do for each event kind. `nextAction` ([format.ts:243-261](../src/core/format.ts)) already says the same in each result's `next:` line, when the event arrives.
+- `scriptedreview_reply` (503) repeats its own schema's `stepId` and `assessment` descriptions.
 - loadPR's "Then call getDiff… then startTour" repeats its `next:` line ([format.ts:123](../src/core/format.ts)). startTour's closing loop rule repeats [startTour.ts:19](../src/tools/startTour.ts) and awaitHuman.
-- The caps are settings (`prwalker.limits.*`, read by `getLimits`, [common.ts:27](../src/tools/common.ts)), but [playbook.ts:10](../src/core/playbook.ts) and [:27](../src/core/playbook.ts) hard-code "20 steps, 10 issues, 3 questions". With `maxIssues: 5` the model is told 10, then rejected ([tourValidate.ts:224](../src/core/tourValidate.ts)).
+- The caps are settings (`scriptedreview.limits.*`, read by `getLimits`, [common.ts:27](../src/tools/common.ts)), but [playbook.ts:10](../src/core/playbook.ts) and [:27](../src/core/playbook.ts) hard-code "20 steps, 10 issues, 3 questions". With `maxIssues: 5` the model is told 10, then rejected ([tourValidate.ts:224](../src/core/tourValidate.ts)).
 
 #### Change
 
 1. **package.json**: replace four `modelDescription` strings. Leave getDiff and editTour as they are.
    - loadPR: "Load a pull request (GitHub), merge request (GitLab) or any two git refs from the current workspace repository WITHOUT touching the working tree. Returns PR title/body, commits and a compact changed-file list (status, +/-, binary). Call this first."
-   - startTour: "Start the guided walk the human follows in the editor. 'setting' (domain, existingDesign, designChange; short) becomes the overview step. Then sections (acts) of steps (scenes), ordered by data flow and concern, not file order. Kinds: 'context' (explains code, <=60 words), 'issue' (severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical or generated 'files'). Anchor to exact lines from prwalker_getDiff (side 'head' default, 'base' for deleted code). Default caps (ERRORS name the configured ones): <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words. Low-confidence minor/nit issues are rejected: drop them or ask. Skip what linters catch. On ERRORS fix all and call again."
-   - reply: "Post a short markdown reply (<=120 words; cite file:line) in an editor thread, to answer a 'question', 'note' or 'check' event from prwalker_awaitHuman. A reply to a 'gh:' thread is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub."
-   - awaitHuman: "Wait for the human's next event in the tour. Returns it with the verdict changes since the last call (accepted, modified, rejected+reason, skipped). Adapt the remaining tour with prwalker_editTour: e.g. two 'nit' rejections => withdraw the remaining nits; 'already-handled' => re-check similar steps; never re-argue a rejected item. Every result ends with a 'next:' line that says what to do for its events (question, answer, note, check, thread, sectionDone, tourDone, cancelled, timeout): always follow it. waitSeconds=0 returns the current state at once."
+   - startTour: "Start the guided walk the human follows in the editor. 'setting' (domain, existingDesign, designChange; short) becomes the overview step. Then sections (acts) of steps (scenes), ordered by data flow and concern, not file order. Kinds: 'context' (explains code, <=60 words), 'issue' (severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical or generated 'files'). Anchor to exact lines from scriptedreview_getDiff (side 'head' default, 'base' for deleted code). Default caps (ERRORS name the configured ones): <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words. Low-confidence minor/nit issues are rejected: drop them or ask. Skip what linters catch. On ERRORS fix all and call again."
+   - reply: "Post a short markdown reply (<=120 words; cite file:line) in an editor thread, to answer a 'question', 'note' or 'check' event from scriptedreview_awaitHuman. A reply to a 'gh:' thread is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub."
+   - awaitHuman: "Wait for the human's next event in the tour. Returns it with the verdict changes since the last call (accepted, modified, rejected+reason, skipped). Adapt the remaining tour with scriptedreview_editTour: e.g. two 'nit' rejections => withdraw the remaining nits; 'already-handled' => re-check similar steps; never re-argue a rejected item. Every result ends with a 'next:' line that says what to do for its events (question, answer, note, check, thread, sectionDone, tourDone, cancelled, timeout): always follow it. waitSeconds=0 returns the current state at once."
 2. **src/core/playbook.ts**: add `limits?: Limits` to the args, and `const L = args.limits ?? DEFAULT_LIMITS`. Line 9: `at most ${Math.min(10, L.maxSteps)} steps`. Line 10: `up to ${L.maxSteps} steps`. Line 27: the caps from `L` (steps, issues, questions, body words).
 3. **src/ui/openPr.ts:312**: pass `limits: getLimits()`, imported from `../tools/common`.
 4. **test/unit/toolSchemas.test.ts**: a budget test. The sum of `modelDescription.length + JSON.stringify(inputSchema).length` over all tools is ≤ 6,600. awaitHuman's text contains `next:`, and reply's contains `DRAFT`.
@@ -48,12 +48,12 @@ Do 3 first, because it fixes a broken v1.4 flow, then 1, because it pays on ever
 
 - `npm run typecheck`, `npm test`, `npm run build`.
 - Existing guards still apply: the 1,024-char cap, schema portability, and the analyzer-wording regex (v14spec.package.test.ts:81). The new strings pass that regex.
-- Manual (real model): one walk in agent mode. The model loops on awaitHuman, answers a question and a note, withdraws the nits after two nit rejections, drafts on a `gh:` thread, and stops at tourDone. With `prwalker.limits.maxIssues: 3`, the first `startTour` passes.
+- Manual (real model): one walk in agent mode. The model loops on awaitHuman, answers a question and a note, withdraws the nits after two nit rejections, drafts on a `gh:` thread, and stops at tourDone. With `scriptedreview.limits.maxIssues: 3`, the first `startTour` passes.
 
 #### Risks and rollback
 
 - A model that ignores `next:` lines loses the per-event hints (arch42 §11, "the model ignores the loop protocol"). awaitHuman still names every event and says "always follow it", and events are never lost.
-- ui now imports from tools. If that layering is unwanted, read `prwalker.limits` in openPr.ts directly.
+- ui now imports from tools. If that layering is unwanted, read `scriptedreview.limits` in openPr.ts directly.
 - Rollback: revert the four strings. The playbook change can stay on its own.
 
 #### Token effect
@@ -66,11 +66,11 @@ Do 3 first, because it fixes a broken v1.4 flow, then 1, because it pays on ever
 #### Evidence
 
 - [traceability.md:162](traceability.md) (QR-01) says "bundle < 200 KB" and "fails if the bundle is over 200 KB". [esbuild.mjs:8](../esbuild.mjs) enforces 384 KB and [checkVsix.mjs:4](../scripts/checkVsix.mjs) 750 KB, as [requirements.md:195](requirements.md) says.
-- traceability.md:53 (FR-35), :101 (FR-89) and :131 (FR-114) cite `src/ui/tree.ts` and `src/ui/reviews.ts`. Neither exists. The trees are built in [review.ts:84](../src/ui/review.ts) (`prwalker.review`, with the Walk group) and [inbox.ts:84](../src/ui/inbox.ts) (`prwalker.reviews`, `listReviews` at :173).
-- [dd.md:398](dd.md) (DD-33) says `prwalker.hasTour` gates Close Review and Finish Review. package.json:1190 and :1377-1382 gate them with `prwalker.hasPr`. `hasTour` is set ([commands.ts:49](../src/ui/commands.ts), [openPr.ts:109](../src/ui/openPr.ts)), and nothing reads it.
+- traceability.md:53 (FR-35), :101 (FR-89) and :131 (FR-114) cite `src/ui/tree.ts` and `src/ui/reviews.ts`. Neither exists. The trees are built in [review.ts:84](../src/ui/review.ts) (`scriptedreview.review`, with the Walk group) and [inbox.ts:84](../src/ui/inbox.ts) (`scriptedreview.reviews`, `listReviews` at :173).
+- [dd.md:398](dd.md) (DD-33) says `scriptedreview.hasTour` gates Close Review and Finish Review. package.json:1190 and :1377-1382 gate them with `scriptedreview.hasPr`. `hasTour` is set ([commands.ts:49](../src/ui/commands.ts), [openPr.ts:109](../src/ui/openPr.ts)), and nothing reads it.
 - [requirements.md:3](requirements.md) says "Status: v1.3 draft". package.json and CHANGELOG.md are at 1.4.0.
 - [README.md:336](../README.md) says "v1.3 (unreleased)". It names `requirements.md`, `dd.md` and `arch42.md` as if they were at the root, but they are in `docs/`, and the root requirements.md is deleted in the working tree.
-- [README.md:279](../README.md) names a "PRWalker Changes" view. package.json contributes only `prwalker.review` and `prwalker.reviews`, and the changed files are the Files group of the Review view ([review.ts:308](../src/ui/review.ts)).
+- [README.md:279](../README.md) names a "ScriptedReview Changes" view. package.json contributes only `scriptedreview.review` and `scriptedreview.reviews`, and the changed files are the Files group of the Review view ([review.ts:308](../src/ui/review.ts)).
 - A scan of every `src/`, `test/` and `scripts/` path in the docs finds only those two missing files. arch42.md:227 (`src/auth/session.ts`) is a sample inside a code fence.
 - Not drift: arch42.md:3 cites `requirements.md` as a sibling file, which resolves.
 - QR-19's stale "not covered" is left to 3.3, which rewrites that row.
@@ -82,7 +82,7 @@ Do 3 first, because it fixes a broken v1.4 flow, then 1, because it pays on ever
    - :53 `src/ui/tree.ts` → `src/ui/review.ts` (Walk group).
    - :101 `src/ui/reviews.ts` → `src/ui/inbox.ts`.
    - :131 → `src/ui/review.ts`, `src/ui/inbox.ts`, `package.json` (views, `when` clauses).
-2. **docs/dd.md:398**: replace the `hasTour` sentence with "`prwalker.hasPr` (a PR is open, with or without a tour, stale or not) gates Close Review and Finish Review, so a stale tour can always be closed."
+2. **docs/dd.md:398**: replace the `hasTour` sentence with "`scriptedreview.hasPr` (a PR is open, with or without a tour, stale or not) gates Close Review and Finish Review, so a stale tour can always be closed."
 3. **docs/requirements.md:3**: "Status: v1.4 draft (static analysis: the team's analyzers and CI results on the changed lines) · 2026-11-22. Previous baselines: v1.3 (review manager: inbox, GitHub conversation, archive), v1.2 (…), v1.1 (…), v1.0."
 4. **README.md:336**: "v1.4.0. See `CHANGELOG.md`." Change the three names to `docs/requirements.md`, `docs/dd.md` and `docs/arch42.md`. **README.md:279**: "Views: **Review** (the walk, the changed files under **Files** with reviewed files marked, static analysis and the GitHub conversation) and **Reviews** (saved reviews)."
 5. **New test/unit/docsPaths.test.ts** (~20 lines):
@@ -121,7 +121,7 @@ The list is explicit, so this file (which cites removed paths on purpose) is not
 
 - An example path outside a fence would fail the test. The fix is to fence it.
 - Rollback: delete the test file. The doc edits are plain text.
-- Follow-up (out of scope): delete the two dead `setContext('prwalker.hasTour', …)` lines.
+- Follow-up (out of scope): delete the two dead `setContext('scriptedreview.hasTour', …)` lines.
 
 #### Token effect
 
@@ -134,8 +134,8 @@ The list is explicit, so this file (which cites removed paths on purpose) is not
 
 - FR-126 ([requirements.md:186](requirements.md)): "Ask Copilot on a finding sends it to the agent, which answers in the finding's thread." A PR can be reviewed without a walk.
 - `Session.ask` queues a question for a finding with no tour ([session.ts:368-376](../src/core/session.ts)). [sessionAnalysis.test.ts:18-23](../test/unit/sessionAnalysis.test.ts) sets up only a PR and findings, and `ask` then `reply('sa:1')` succeed at :65-71.
-- The `next:` line says "answer each question with prwalker_reply{stepId, body}" ([format.ts:250](../src/core/format.ts)).
-- [reply.ts:20](../src/tools/reply.ts) returns `NO_TOUR` when there is no tour and no notes, before `session.reply`, which handles `sa:` ids ([session.ts:517](../src/core/session.ts)). Without a walk, the model gets "ERROR: no tour is running. FIX: call prwalker_startTour first." The answer is lost, and the model is pushed to start a tour nobody asked for.
+- The `next:` line says "answer each question with scriptedreview_reply{stepId, body}" ([format.ts:250](../src/core/format.ts)).
+- [reply.ts:20](../src/tools/reply.ts) returns `NO_TOUR` when there is no tour and no notes, before `session.reply`, which handles `sa:` ids ([session.ts:517](../src/core/session.ts)). Without a walk, the model gets "ERROR: no tour is running. FIX: call scriptedreview_startTour first." The answer is lost, and the model is pushed to start a tour nobody asked for.
 - [reply.ts:25](../src/tools/reply.ts): the unknown-id hint lists steps and notes, never findings.
 - No test imports `src/tools/*`. traceability.md:29 (FR-14) says "partial: the tool adapter is not tested", and :177 (QR-19) says "not covered".
 
@@ -213,7 +213,7 @@ export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<strin
 5. **src/ui/review.ts** (only while a walk is open):
    - Files group (:313): `2 reviewed · 3 not read by Copilot` (older walks: `not in the walk`).
    - File tooltip (:327): "no findings" becomes "in the walk, no findings", "Copilot read it, no step", "Copilot did not read its diff" or "not in the walk".
-   - `updateDecorations` (:163-170): a `○` badge in `prwalker.attentionForeground` for `unread` and `unknown` files.
+   - `updateDecorations` (:163-170): a `○` badge in `scriptedreview.attentionForeground` for `unread` and `unknown` files.
 6. **New test/unit/coverage.test.ts** (~55 lines), and one README bullet under "How commented lines are marked".
 
 #### Behaviour after
@@ -228,7 +228,7 @@ export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<strin
 
 - **Usability:** "what did it skip?" is answered without asking Copilot, one click from the diff.
 - **Visibility:** blind spots show where the reviewer already looks: the overview and Files.
-- **Simplicity:** built from data PRWalker already has, with nothing to tick or configure.
+- **Simplicity:** built from data ScriptedReview already has, with nothing to tick or configure.
 - **Not elsewhere:** AI review tools show what the AI found, not what it never read, so a clean walk passes for a clean PR. The "Viewed" checkbox in GitHub Pull Requests tracks the human, by hand. This tracks the AI, automatically.
 
 #### Tests and checks
@@ -243,7 +243,7 @@ export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<strin
 #### Risks and rollback
 
 - One page of getDiff counts as read. Follow-up: record the cursor.
-- An agent that reads the diff another way, such as a terminal `git diff`, shows as not read. getDiff is PRWalker's only route to the pinned SHAs.
+- An agent that reads the diff another way, such as a terminal `git diff`, shows as not read. getDiff is ScriptedReview's only route to the pinned SHAs.
 - Rollback: revert render.ts and review.ts. Older versions keep the stored field and ignore it.
 
 #### Token effect
@@ -256,8 +256,8 @@ export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<strin
 
 - Open work sits in four places: walk steps ([review.ts:274](../src/ui/review.ts)), pending analyzer findings (:350), new GitHub replies (:413) and Copilot drafts in threads.
 - The status bar knows only the walk. It hides without one ([statusBar.ts:31](../src/ui/statusBar.ts)), so a review without a walk has no Next. Its count, `openCount`, covers walk steps only ([session.ts:451-454](../src/core/session.ts)), so it says "all judged" while findings wait.
-- `prwalker.next` returns at once without a walk ([commands.ts:211](../src/ui/commands.ts)). After the last step it offers Finish Review (:164-174), even with findings pending and replies unread.
-- The data is in memory: `session.findings`, `session.drafts` (bare thread ids, [session.ts:582](../src/core/session.ts)) and `conversation.groups()` with `isNew` ([conversation.ts:131-142](../src/ui/conversation.ts)). Its `onDidChange` fires when replies load or are seen (:253). `prwalker.openFinding` (commands.ts:559) and `prwalker.openThread` (conversation.ts:500) each open one item.
+- `scriptedreview.next` returns at once without a walk ([commands.ts:211](../src/ui/commands.ts)). After the last step it offers Finish Review (:164-174), even with findings pending and replies unread.
+- The data is in memory: `session.findings`, `session.drafts` (bare thread ids, [session.ts:582](../src/core/session.ts)) and `conversation.groups()` with `isNew` ([conversation.ts:131-142](../src/ui/conversation.ts)). Its `onDidChange` fires when replies load or are seen (:253). `scriptedreview.openFinding` (commands.ts:559) and `scriptedreview.openThread` (conversation.ts:500) each open one item.
 
 #### Change
 
@@ -272,8 +272,8 @@ export function coverageOf(files: readonly ChangedFile[], tour: Tour): Map<strin
    - Tooltip: "1 walk step · 2 analyzer findings · 1 GitHub thread. Next opens them in this order."
 3. **src/ui/index.ts**: build the status bar after `GitHubThreads` (move :44 to after :51). Add `status` to `UiParts` and `parts` (:24-28, :79).
 4. **src/ui/commands.ts**: add `status` to `Parts` (:23-27).
-   - `openNext(q)` opens the item after the one Next opened last, or the first if that one is done. Steps open with `walker.openStep`, findings with `prwalker.openFinding` and threads with `prwalker.openThread`.
-   - `prwalker.next` (:211): with no walk, or a stale one, call `openNext(status.needs())` instead of returning.
+   - `openNext(q)` opens the item after the one Next opened last, or the first if that one is done. Steps open with `walker.openStep`, findings with `scriptedreview.openFinding` and threads with `scriptedreview.openThread`.
+   - `scriptedreview.next` (:211): with no walk, or a stale one, call `openNext(status.needs())` instead of returning.
    - `atEnd` (:164): when no walk step is open but findings or threads wait, call `openNext` on them instead of showing the message.
 5. **New test/unit/queue.test.ts** (~45 lines). At **README.md:42** the example becomes `3/6 · 4 open`, with one sentence on what the count includes.
 

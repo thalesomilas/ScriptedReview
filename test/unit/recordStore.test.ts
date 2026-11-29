@@ -49,7 +49,7 @@ describe('recordStore', () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'prwalker-records-'));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scriptedreview-records-'));
   });
 
   afterEach(async () => {

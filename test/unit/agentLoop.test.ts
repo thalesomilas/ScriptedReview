@@ -76,7 +76,7 @@ describe('agent loop robustness', () => {
     expect(stop).toMatch(/next: .*stop polling/);
     expect(stop).toMatch(/Send to Copilot/);
     const keepGoing = formatAwait(r, s.tour, { maxIdleSeconds: 0 });
-    expect(keepGoing).toMatch(/next: nothing new — call prwalker_awaitHuman again/);
+    expect(keepGoing).toMatch(/next: nothing new — call scriptedreview_awaitHuman again/);
   });
 
   it('an active human never triggers the stop hint', async () => {

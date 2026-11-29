@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { ExtensionDeps } from '../extension';
 
-const KEY = 'prwalker.session';
+const KEY = 'scriptedreview.session';
 
 export function registerPersistence(deps: ExtensionDeps): void {
   const { context, session, log } = deps;
@@ -50,8 +50,8 @@ async function verify(deps: ExtensionDeps, save: () => void): Promise<void> {
     if (tour) {
       tour.stale = true;
       save(); // the session emits no change for this flag, so persist it explicitly
-      void vscode.commands.executeCommand('setContext', 'prwalker.active', false);
+      void vscode.commands.executeCommand('setContext', 'scriptedreview.active', false);
     }
-    void vscode.window.showWarningMessage('PRWalker: the restored review refers to commits that are no longer available. The tour is marked stale; export is still possible.');
+    void vscode.window.showWarningMessage('ScriptedReview: the restored review refers to commits that are no longer available. The tour is marked stale; export is still possible.');
   }
 }

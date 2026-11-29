@@ -15,9 +15,9 @@ function currentType(kind: MarkKind): vscode.TextEditorDecorationType {
     isWholeLine: true,
     borderStyle: 'solid',
     borderWidth: '0 0 0 4px',
-    borderColor: new vscode.ThemeColor(`prwalker.${kind}Accent`),
-    backgroundColor: new vscode.ThemeColor(`prwalker.${kind}Tint`),
-    overviewRulerColor: new vscode.ThemeColor(`prwalker.${kind}Accent`),
+    borderColor: new vscode.ThemeColor(`scriptedreview.${kind}Accent`),
+    backgroundColor: new vscode.ThemeColor(`scriptedreview.${kind}Tint`),
+    overviewRulerColor: new vscode.ThemeColor(`scriptedreview.${kind}Accent`),
     overviewRulerLane: vscode.OverviewRulerLane.Left,
   });
 }
@@ -50,16 +50,16 @@ const label = (text: string, color: string, italic: boolean): vscode.DecorationO
  */
 export class LineMarks implements vscode.Disposable {
   private readonly types = new Map<MarkKind, KindTypes>();
-  private readonly noteType = otherType('prwalker.noteAccent');
+  private readonly noteType = otherType('scriptedreview.noteAccent');
   /** v1.3: GitHub threads (DD-36). */
-  private readonly threadType = otherType('prwalker.threadAccent');
+  private readonly threadType = otherType('scriptedreview.threadAccent');
   /** v1.4 (DD-50): static-analysis findings: a 2 px border and an overview-ruler mark; error-level ones also get a label. */
   private readonly findingType = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     borderStyle: 'solid',
     borderWidth: '0 0 0 2px',
-    borderColor: new vscode.ThemeColor('prwalker.analysisAccent'),
-    overviewRulerColor: new vscode.ThemeColor('prwalker.analysisAccent'),
+    borderColor: new vscode.ThemeColor('scriptedreview.analysisAccent'),
+    overviewRulerColor: new vscode.ThemeColor('scriptedreview.analysisAccent'),
     overviewRulerLane: vscode.OverviewRulerLane.Right,
   });
   private readonly findingLabelType = vscode.window.createTextEditorDecorationType({});
@@ -68,7 +68,7 @@ export class LineMarks implements vscode.Disposable {
   private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly deps: ExtensionDeps) {
-    for (const k of KINDS) this.types.set(k, { current: currentType(k), other: otherType(`prwalker.${k}Accent`) });
+    for (const k of KINDS) this.types.set(k, { current: currentType(k), other: otherType(`scriptedreview.${k}Accent`) });
     this.disposables.push(
       deps.session.onDidChange((c) => { if (c.kind !== 'waiting' && c.kind !== 'pr') this.schedule(); }),
       vscode.window.onDidChangeVisibleTextEditors(() => this.schedule()),
@@ -97,7 +97,7 @@ export class LineMarks implements vscode.Disposable {
   /** Applies the marks now to every visible editor of a PR document. */
   apply(): void {
     try {
-      for (const e of vscode.window.visibleTextEditors) if (e.document.uri.scheme === 'prwalker-git') this.decorate(e);
+      for (const e of vscode.window.visibleTextEditors) if (e.document.uri.scheme === 'scriptedreview-git') this.decorate(e);
     } catch (e) { this.deps.log.error(`marks failed: ${String(e)}`); }
   }
 
@@ -122,7 +122,7 @@ export class LineMarks implements vscode.Disposable {
         if (!KINDS.includes(kind) || !range || step.verdict === 'withdrawn') return;
         if (!this.matches(editor, step.anchor!.file, stepSide(step))) return;
         if (step.id === session.currentStepId) {
-          cur[kind].push(...split(range, label(`  ◀ ${i + 1}/${total} · ${this.name(step)}`, `prwalker.${kind}Accent`, true)));
+          cur[kind].push(...split(range, label(`  ◀ ${i + 1}/${total} · ${this.name(step)}`, `scriptedreview.${kind}Accent`, true)));
         } else {
           other[kind].push(...split(range, label(`  ● ${i + 1}/${total}`, 'descriptionForeground', false)));
         }

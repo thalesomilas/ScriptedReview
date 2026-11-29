@@ -19,11 +19,11 @@ function age(iso: string, now = Date.now()): string {
 export function prLabelOf(pr: PrInfo): string {
   const { host, number, headRef } = pr.spec;
   if (number !== undefined) return `${host === 'gitlab' ? '!' : '#'}${number}`;
-  return (headRef ?? pr.id).replace(/^refs\/(heads|remotes\/[^/]+|prwalker\/[^/]+)\//, '');
+  return (headRef ?? pr.id).replace(/^refs\/(heads|remotes\/[^/]+|scriptedreview\/[^/]+)\//, '');
 }
 
 /**
- * The About page (prwalker-doc:/pr.md, DD-36): the PR's facts, its sanitized description, the walk's setting and the
+ * The About page (scriptedreview-doc:/pr.md, DD-36): the PR's facts, its sanitized description, the walk's setting and the
  * reviewer's earlier reviews. No command links: the actions live in the tree.
  */
 export function prPageMarkdown(pr: PrInfo, tour: Tour | undefined, remote: InboxItem['remote'] | undefined, earlier: EarlierReview[]): string {

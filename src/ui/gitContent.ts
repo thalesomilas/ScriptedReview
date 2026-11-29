@@ -4,7 +4,7 @@ import { DOC_SCHEME, GIT_SCHEME, parseGitUri } from './uris';
 import { overviewMarkdown } from '../core/render';
 import { exportMarkdown } from '../core/format';
 
-/** Pages that need the views: the About page (prwalker-doc:/pr.md) and the page of an outdated GitHub thread. Set by ui/index.ts. */
+/** Pages that need the views: the About page (scriptedreview-doc:/pr.md) and the page of an outdated GitHub thread. Set by ui/index.ts. */
 export interface DocHooks {
   prPage(): string;
   threadPage(id: string): string | undefined;

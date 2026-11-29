@@ -52,7 +52,7 @@
         {
           "ruleId": "EmptyCatchBlock",
           "level": "warning",
-          "message": { "text": "Result with no region is skipped by PRWalker." },
+          "message": { "text": "Result with no region is skipped by ScriptedReview." },
           "locations": [
             {
               "physicalLocation": {

@@ -14,4 +14,4 @@ export const handler: Handler = (deps, input, token) =>
     return formatAwait(result, deps.session.tour, { maxIdleSeconds: Math.max(0, maxIdleMinutes) * 60, notes: deps.session.notes, findings: deps.session.findings });
   });
 
-export const prepareInvocation: Prepare = () => ({ invocationMessage: 'Waiting for you in PRWalker…' });
+export const prepareInvocation: Prepare = () => ({ invocationMessage: 'Waiting for you in ScriptedReview…' });

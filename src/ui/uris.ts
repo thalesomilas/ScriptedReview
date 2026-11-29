@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 
-export const GIT_SCHEME = 'prwalker-git';
-export const DOC_SCHEME = 'prwalker-doc';
+export const GIT_SCHEME = 'scriptedreview-git';
+export const DOC_SCHEME = 'scriptedreview-doc';
 
 export interface ParsedGitUri { repoRoot: string; sha: string; path: string; empty: boolean }
 

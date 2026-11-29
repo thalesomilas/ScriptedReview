@@ -128,9 +128,9 @@ describe('awaitHuman question lines (FR-92)', () => {
 describe('continuePrompt (DD-29)', () => {
   const p = continuePrompt();
   it('tells a cold agent what to do', () => {
-    expect(p).toMatch(/#prwalkerAwaitHuman/);
+    expect(p).toMatch(/#scriptedreviewAwaitHuman/);
     expect(p).toMatch(/waitSeconds 0/);
-    expect(p).toMatch(/#prwalkerReply/);
+    expect(p).toMatch(/#scriptedreviewReply/);
     expect(p).toMatch(/Read the code at that anchor/);
     expect(p).toMatch(/'next:'/);
     expect(p).toMatch(/Never submit/);

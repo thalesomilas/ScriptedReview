@@ -57,7 +57,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
   private readonly emitter = new vscode.EventEmitter<InboxNode | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
   readonly view: vscode.TreeView<InboxNode>;
-  readonly decorations = new RowDecorations('prwalker-item');
+  readonly decorations = new RowDecorations('scriptedreview-item');
   private readonly changed = new vscode.EventEmitter<void>();
   /** Fires after the model was rebuilt (the Review view lists earlier reviews of the open PR from it). */
   readonly onDidChangeModel = this.changed.event;
@@ -81,14 +81,14 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     private readonly seen: SeenStore,
     writer: RecordWriter,
   ) {
-    this.view = vscode.window.createTreeView<InboxNode>('prwalker.reviews', { treeDataProvider: this, canSelectMany: true });
+    this.view = vscode.window.createTreeView<InboxNode>('scriptedreview.reviews', { treeDataProvider: this, canSelectMany: true });
     this.disposables.push(
       this.decorations, this.changed,
       writer.onDidSave(() => { this.ownDir = writer.lastDir; this.ignoreOwnUntil = Date.now() + 1000; this.refreshLocal(); }),
       deps.session.onDidChange((c) => { if (c.kind === 'tour' || c.kind === 'cleared' || c.kind === 'completed' || c.kind === 'review') this.refreshLocal(); }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('prwalker.reviewFolder')) { void this.watch(); this.refreshLocal(); }
-        if (e.affectsConfiguration('prwalker.github')) { this.scheduler?.request('config'); this.updateChrome(); }
+        if (e.affectsConfiguration('scriptedreview.reviewFolder')) { void this.watch(); this.refreshLocal(); }
+        if (e.affectsConfiguration('scriptedreview.github')) { this.scheduler?.request('config'); this.updateChrome(); }
       }),
       this.view.onDidChangeVisibility((e) => { if (e.visible) this.scheduler?.request('visible'); }),
       connection.onDidChange(() => { this.updateChrome(); this.scheduler?.request('config'); }),
@@ -219,7 +219,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
           const s = r.summary;
           try {
             const git = gitAt(this.deps, r.root);
-            const remote = vscode.workspace.getConfiguration('prwalker').get<string>('defaultRemote', 'origin') || 'origin';
+            const remote = vscode.workspace.getConfiguration('scriptedreview').get<string>('defaultRemote', 'origin') || 'origin';
             const base = await defaultBranch(git, remote);
             if (base && SHA.test(s.headSha) && /^[A-Za-z0-9._\/-]+$/.test(base) && await this.has(git, s.headSha)) {
               for (const ref of [`refs/remotes/${remote}/${base}`, base]) {
@@ -327,7 +327,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     this.view.description = desc;
     const a = this.model?.attention;
     const n = a ? a.requests + a.replies : 0;
-    const on = vscode.workspace.getConfiguration('prwalker.github').get<boolean>('notifyBadge', true);
+    const on = vscode.workspace.getConfiguration('scriptedreview.github').get<boolean>('notifyBadge', true);
     if (on && a && n > 0) {
       const parts: string[] = [];
       if (a.requests) parts.push(`${a.requests} review request${a.requests === 1 ? '' : 's'}`);
@@ -343,7 +343,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     for (const i of [...m.needsReview, ...m.mine, ...m.archive]) {
       if (i.newReplies <= 0) continue;
       entries.push([this.decorations.uri('item', i.id), {
-        badge: countBadge(i.newReplies), color: new vscode.ThemeColor('prwalker.attentionForeground'),
+        badge: countBadge(i.newReplies), color: new vscode.ThemeColor('scriptedreview.attentionForeground'),
         tooltip: `${i.newReplies} new repl${i.newReplies === 1 ? 'y' : 'ies'}`,
       }]);
     }
@@ -390,13 +390,13 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     for (const d of doomed) {
       try { await deleteReview(d.saved.summary); } catch (e) { this.deps.log.error(`clean failed for ${d.saved.summary.dir}: ${String(e)}`); }
     }
-    // PRWalker fetched refs/prwalker/pr/<n> for these PRs: drop the ones no review needs any more.
+    // ScriptedReview fetched refs/scriptedreview/pr/<n> for these PRs: drop the ones no review needs any more.
     const gone = new Set(doomed.map((d) => d.saved.summary.recordId));
     const done = new Map<string, { link: PrLink; root: string }>();
     for (const d of doomed) if (d.saved.link) done.set(`${d.saved.root}|${linkKey(d.saved.link)}`, { link: d.saved.link, root: d.saved.root });
     for (const { link, root } of done.values()) {
       if (this.saved.some((r) => !gone.has(r.summary.recordId) && r.link && linkKey(r.link) === linkKey(link))) continue;
-      try { await gitAt(this.deps, root).run(['update-ref', '-d', `refs/prwalker/pr/${link.number}`]); } catch { /* ref not there */ }
+      try { await gitAt(this.deps, root).run(['update-ref', '-d', `refs/scriptedreview/pr/${link.number}`]); } catch { /* ref not there */ }
     }
     await this.seen.prune([...new Set([...done.values()].map((d) => `${linkKey(d.link)}|`))]);
     await this.loadLocal();
@@ -449,7 +449,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
         item.id = 'inbox:connect';
         item.iconPath = new vscode.ThemeIcon('github');
         item.description = 'optional · to see review requests and submit';
-        item.command = { command: 'prwalker.connectGitHub', title: 'Connect to GitHub' };
+        item.command = { command: 'scriptedreview.connectGitHub', title: 'Connect to GitHub' };
         item.contextValue = 'connect';
         return item;
       }
@@ -457,7 +457,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
         const item = new vscode.TreeItem(`GitHub: ${n.message.slice(0, 120)} · Retry`, vscode.TreeItemCollapsibleState.None);
         item.id = 'inbox:error';
         item.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor('editorWarning.foreground'));
-        item.command = { command: 'prwalker.refreshReviews', title: 'Retry' };
+        item.command = { command: 'scriptedreview.refreshReviews', title: 'Retry' };
         item.contextValue = 'error';
         return item;
       }
@@ -480,7 +480,7 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     tip.isTrusted = false;
     item.tooltip = tip;
     item.contextValue = ['item', i.link ? 'pr' : 'branch', i.reviews.length ? 'local' : '', i.newReplies > 0 ? 'new' : ''].filter(Boolean).join(' ');
-    item.command = { command: 'prwalker.openPullRequest', title: 'Open', arguments: [i] };
+    item.command = { command: 'scriptedreview.openPullRequest', title: 'Open', arguments: [i] };
     return item;
   }
 }

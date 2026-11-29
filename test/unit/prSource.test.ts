@@ -129,11 +129,11 @@ describe('refspecFor', () => {
   const spec = (over: Partial<PrSpec>): PrSpec => ({ host: 'git', ...over });
 
   it('builds the GitHub pull refspec', () => {
-    expect(refspecFor(spec({ host: 'github', number: 42 }))).toBe('+refs/pull/42/head:refs/prwalker/pr/42');
+    expect(refspecFor(spec({ host: 'github', number: 42 }))).toBe('+refs/pull/42/head:refs/scriptedreview/pr/42');
   });
 
   it('builds the GitLab merge-request refspec', () => {
-    expect(refspecFor(spec({ host: 'gitlab', number: 7 }))).toBe('+refs/merge-requests/7/head:refs/prwalker/mr/7');
+    expect(refspecFor(spec({ host: 'gitlab', number: 7 }))).toBe('+refs/merge-requests/7/head:refs/scriptedreview/mr/7');
   });
 
   it('returns undefined in git mode', () => {

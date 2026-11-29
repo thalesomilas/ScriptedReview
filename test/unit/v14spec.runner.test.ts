@@ -172,9 +172,9 @@ describe('resolveTool (DD-47 resolution order)', () => {
     expect(found.tool?.via).toBe('path');
   });
 
-  it('not found gives a reason that names prwalker.analysis.paths', () => {
+  it('not found gives a reason that names scriptedreview.analysis.paths', () => {
     const r = resolveTool({ name: 'nosuchtool', command: 'nosuchtool' }, ctxFor({ isFile: () => false, isDir: () => false, envPath: '' }));
     expect(r.tool).toBeUndefined();
-    expect(r.reason).toMatch(/prwalker\.analysis\.paths/);
+    expect(r.reason).toMatch(/scriptedreview\.analysis\.paths/);
   });
 });

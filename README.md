@@ -1,8 +1,8 @@
-# PRWalker
+# ScriptedReview
 
 **Let your Copilot agent walk you through a pull request.**
 
-PRWalker is a lightweight VS Code extension. An LLM (Copilot agent mode, with any model) reviews a pull request and then *walks you through it in the editor*: it opens the diff at the right spot, shows each finding inline on the exact lines, asks you what it cannot know, and adapts the rest of the tour to your verdicts. You never have to hunt for the code.
+ScriptedReview is a lightweight VS Code extension. An LLM (Copilot agent mode, with any model) reviews a pull request and then *walks you through it in the editor*: it opens the diff at the right spot, shows each finding inline on the exact lines, asks you what it cannot know, and adapts the rest of the tour to your verdicts. You never have to hunt for the code.
 
 ## 30-second pitch
 
@@ -11,31 +11,31 @@ PRWalker is a lightweight VS Code extension. An LLM (Copilot agent mode, with an
 - **Buttons you can see.** Accept, reject, modify or skip each finding with the links under it. Walk with **Next** and **Previous** in the status bar. Keyboard shortcuts also work.
 - **Your own comments.** Add a comment on any line, edit it, or delete it with Undo.
 - **Scenario, not a list.** The review opens with the domain, the existing design and the design change. Context steps explain the code on visible comments.
-- **Saved in your repository.** Each review is saved in a `.pr` folder. Reopen it later and continue where you stopped. PRWalker never commits it.
+- **Saved in your repository.** Each review is saved in a `.pr` folder. Reopen it later and continue where you stopped. ScriptedReview never commits it.
 - **Copilot when you ask.** Opening or resuming a review does not call Copilot. Copilot is contacted only when you click **Ask Copilot**, **Answer** or **Check with Copilot**.
 - **Check and submit.** Ask Copilot to check your verdicts. Submit the accepted and modified findings and your comments as one GitHub review, after a preview and a confirmation.
 - **Review manager (v1.3).** See the PRs waiting for your review, open any PR, and review it with or without a Copilot walk. Submit with Approve, Request changes or Comment, and answer GitHub replies in the editor.
 - **Feedback loop.** Your verdicts flow back to the agent, which drops the kinds of findings you keep rejecting and answers your questions in the thread.
 - **Strict by design.** The agent's tour must fit hard caps (for example, 10 issues and 100 words per body). Invalid tours are rejected with instructive errors, so noise stays out of your view.
-- **Read-only.** PRWalker never touches your working tree, index or current branch.
+- **Read-only.** ScriptedReview never touches your working tree, index or current branch.
 
 ## How it works
 
 ```
-You:    "PRWalker: Review a PR…"  →  #42 (or two refs), quick or full
-Agent:  prwalker_loadPR       fetch refs/pull/42/head (or the refs you gave), pin SHAs, list files
-Agent:  prwalker_getDiff      read the diff of the files it needs (base/head line numbers)
-Agent:  prwalker_startTour    author a validated tour; errors come back and nothing renders
+You:    "ScriptedReview: Review a PR…"  →  #42 (or two refs), quick or full
+Agent:  scriptedreview_loadPR       fetch refs/pull/42/head (or the refs you gave), pin SHAs, list files
+Agent:  scriptedreview_getDiff      read the diff of the files it needs (base/head line numbers)
+Agent:  scriptedreview_startTour    author a validated tour; errors come back and nothing renders
 You:    walk the tour: overview → sections → steps, judge each finding with its buttons
-Agent:  prwalker_awaitHuman   receives questions, section completions and verdict deltas
-Agent:  prwalker_editTour     withdraws findings you rejected, adds or updates steps
-Agent:  prwalker_reply        answers your question in the step's thread
+Agent:  scriptedreview_awaitHuman   receives questions, section completions and verdict deltas
+Agent:  scriptedreview_editTour     withdraws findings you rejected, adds or updates steps
+Agent:  scriptedreview_reply        answers your question in the step's thread
 You:    "Check with Copilot" → Copilot reviews your accepts, rejects and modifications in each thread
 You:    "Finish Review" → the review is saved as completed and its report is written; "Close Review" keeps it in progress
 You:    "Submit Review…" → preview, confirm → one GitHub review on the PR (GitHub only)
 ```
 
-Tour content is git content pinned to commit SHAs (`prwalker-git:` URIs), so line numbers stay stable for the whole review. The diff base is `merge-base(base, head)`.
+Tour content is git content pinned to commit SHAs (`scriptedreview-git:` URIs), so line numbers stay stable for the whole review. The diff base is `merge-base(base, head)`.
 
 ## Walking the review
 
@@ -46,14 +46,14 @@ Every step has visible controls. You do not need a shortcut.
 - **Ask Copilot** under any step asks the agent about that step. **Add my comment** adds your own comment on the step's lines.
 - The overview explains the walk in a short "How to walk" section.
 
-The first time a review opens, PRWalker asks once whether to show the side bar's view buttons all the time. If you answer **Show Always**, PRWalker sets `workbench.view.alwaysShowHeaderActions` to `true` in your user settings. If you answer **Not Now**, it does not ask again and the setting is not changed.
+The first time a review opens, ScriptedReview asks once whether to show the side bar's view buttons all the time. If you answer **Show Always**, ScriptedReview sets `workbench.view.alwaysShowHeaderActions` to `true` in your user settings. If you answer **Not Now**, it does not ask again and the setting is not changed.
 
 ### How commented lines are marked
 
 - The line of the current step has a thick left border in the colour of its kind (orange for an issue, blue for context, purple for a question), a light tint, and a label after the first line, for example `◀ 2/6 · Context`. For an issue the label shows the severity.
 - Lines of other steps in the open file have a thin left border in their kind's colour and a short label such as `● 4/6`.
 - Lines with your own comment have a thin left border in the note colour (yellow).
-- The colours are theme colours. You can change them with `prwalker.issueAccent`, `prwalker.contextAccent`, `prwalker.questionAccent` and `prwalker.noteAccent`.
+- The colours are theme colours. You can change them with `scriptedreview.issueAccent`, `scriptedreview.contextAccent`, `scriptedreview.questionAccent` and `scriptedreview.noteAccent`.
 - Files that Copilot did not read during a walk are marked ○ under **Files** and listed in the walk overview under **Not in this walk**.
 
 ### Your own comments
@@ -78,11 +78,11 @@ Each review is saved in a folder in your repository:
 
 The key names the PR or branch and the head commit, for example `pr-42@1a2b3c4` for a GitHub PR, `mr-42@1a2b3c4` for a GitLab MR, or `feature-improvements@280dd01` for a branch range. A second review of the same PR and commit gets a suffix, such as `-2`.
 
-- The folder name is set by `prwalker.reviewFolder` (default `.pr`).
+- The folder name is set by `scriptedreview.reviewFolder` (default `.pr`).
 - Both files are rewritten as you work.
 - The files hold no absolute paths. They can be opened on another machine.
-- Do not hand-edit `review.json` while that review is open. PRWalker rewrites it on the next save, so your edit is lost. Close the review first, then edit the file.
-- PRWalker never commits, pushes or edits `.gitignore`. To keep reviews out of git, add `.pr/` to your `.gitignore`. To share them, commit the folder.
+- Do not hand-edit `review.json` while that review is open. ScriptedReview rewrites it on the next save, so your edit is lost. Close the review first, then edit the file.
+- ScriptedReview never commits, pushes or edits `.gitignore`. To keep reviews out of git, add `.pr/` to your `.gitignore`. To share them, commit the folder.
 
 ### The Reviews view
 
@@ -92,7 +92,7 @@ Every review is in one of three states:
 - **In progress:** saved and closed. You can continue it at any time.
 - **Completed:** saved and closed, after you finished it.
 
-The **Reviews** view in the PRWalker side bar lists the saved reviews in two groups, **In progress** and **Completed**, newest first. The open review is marked "● open".
+The **Reviews** view in the ScriptedReview side bar lists the saved reviews in two groups, **In progress** and **Completed**, newest first. The open review is marked "● open".
 
 - **Open** (click a review, or use the context menu): the review opens at the step where you stopped, with the same verdicts, comments and answers. No chat is opened and Copilot is not called. Copilot joins when you click **Ask Copilot**, **Answer** or **Check with Copilot**. Opening another review closes the current one first, and it is saved.
 - **Replay from Start:** opens the same review at the overview step. No copy is made. Changes you make are saved into the same review.
@@ -107,20 +107,20 @@ Reviews made with v1.1 are listed as older storage. Opening one moves it into `.
 
 - **Close Review** closes the walkthrough without a dialog. The review stays in progress. The Tour view returns to its welcome.
 - **Finish Review** ends the review. If you judged every finding, it closes without a dialog. The review is saved as completed, and a message shows where the report is, with **Open Report**.
-- When the last finding is judged, PRWalker tells you the review is complete, with **Open Report**, **Submit Review…** (GitHub only) and **Finish Review**.
-- If findings are still open, PRWalker shows a dialog that says how many are open. Click **Finish Anyway** to complete the review; the open findings are listed in the report. Click **Close for Now** to keep it in progress. Click **Show Open Finding** to go to the first one.
+- When the last finding is judged, ScriptedReview tells you the review is complete, with **Open Report**, **Submit Review…** (GitHub only) and **Finish Review**.
+- If findings are still open, ScriptedReview shows a dialog that says how many are open. Click **Finish Anyway** to complete the review; the open findings are listed in the report. Click **Close for Now** to keep it in progress. Click **Show Open Finding** to go to the first one.
 - Leaving the walkthrough, by any of these ways, always saves the review and clears the Tour view. Nothing is left half-ended.
 
 ## Review manager (v1.3)
 
-PRWalker can now manage your review work on GitHub, not only one review. It stays small: general PR work (checkout, merge, CI, labels) is left to the GitHub Pull Requests extension.
+ScriptedReview can now manage your review work on GitHub, not only one review. It stays small: general PR work (checkout, merge, CI, labels) is left to the GitHub Pull Requests extension.
 
 ### The two views
 
-The PRWalker side bar has two views. The **Review** view shows the open PR (it appears only while a PR is open). The **Reviews** view is the inbox, and it is always shown:
+The ScriptedReview side bar has two views. The **Review** view shows the open PR (it appears only while a PR is open). The **Reviews** view is the inbox, and it is always shown:
 
 ```
-PRWALKER
+SCRIPTEDREVIEW
 ▾ REVIEW   #42 · Fix token refresh                 [Finish] [Close] [...]
     ▾ Walk                        3/6 judged · 1 open
     ▾ Conversation (5)            2 new
@@ -143,25 +143,25 @@ Open a PR by clicking it. In the **Review** view, **Submit to GitHub…** posts 
 
 ### Connect to GitHub
 
-Run **PRWalker: Connect to GitHub…**, or click **Connect to GitHub…** in the Needs my review group of the Reviews view. Choose one:
+Run **ScriptedReview: Connect to GitHub…**, or click **Connect to GitHub…** in the Needs my review group of the Reviews view. Choose one:
 
-- **Sign in with VS Code (recommended).** PRWalker uses your GitHub account in VS Code, with the `repo` scope. You can revoke the account from VS Code's Accounts menu. PRWalker stores no token for it.
-- **Use a personal access token.** Paste a token. A classic token needs the `repo` scope. A fine-grained token needs **Pull requests** (read and write) and **Metadata** (read). PRWalker checks the token with GitHub before it saves it to VS Code's SecretStorage.
-- **Disconnect** removes the saved token and stops using the account in PRWalker. Connect again to sign in.
+- **Sign in with VS Code (recommended).** ScriptedReview uses your GitHub account in VS Code, with the `repo` scope. You can revoke the account from VS Code's Accounts menu. ScriptedReview stores no token for it.
+- **Use a personal access token.** Paste a token. A classic token needs the `repo` scope. A fine-grained token needs **Pull requests** (read and write) and **Metadata** (read). ScriptedReview checks the token with GitHub before it saves it to VS Code's SecretStorage.
+- **Disconnect** removes the saved token and stops using the account in ScriptedReview. Connect again to sign in.
 
-For **GitHub Enterprise Server**, set `prwalker.github.server` to your server's address, such as `https://ghe.example.com`. For the VS Code account, also set `github-enterprise.uri` to the same address. Connect says which setting is missing. Without a connection, the Reviews view shows your local reviews and the Connect link.
+For **GitHub Enterprise Server**, set `scriptedreview.github.server` to your server's address, such as `https://ghe.example.com`. For the VS Code account, also set `github-enterprise.uri` to the same address. Connect says which setting is missing. Without a connection, the Reviews view shows your local reviews and the Connect link.
 
 ### Submitting and replies
 
 - **Submit to GitHub…** asks for the outcome: Approve, Request changes or Comment. The suggested outcome is listed first: Request changes when an accepted blocker or major finding is posted, Approve when nothing is posted and no finding is open, and Comment otherwise. "Reject" is Request changes, because GitHub has no reject review. A Comment review posts standalone comments.
-- After a submission, each comment is shown once: as its GitHub thread. A comment that PRWalker cannot match keeps its local thread, labelled "Posted".
+- After a submission, each comment is shown once: as its GitHub thread. A comment that ScriptedReview cannot match keeps its local thread, labelled "Posted".
 - In a GitHub thread, **Reply on GitHub…** (with **Post Reply**), **Resolve** and **Unresolve** work on the diff. To accept or close a reply, resolve the thread. To reject it, write why and post the reply.
 - **Draft reply with Copilot** asks Copilot for a reply to the thread. The draft is labelled "Draft by Copilot — not posted", and you post it, edit it or discard it. Copilot never posts.
 - **Changes since your review** appears when the PR has new commits since your newest review. It reviews only the new commits. After a force push it shows the full PR and says so.
 
 ### What is sent to GitHub, and when
 
-- **Inbox:** one request per refresh. A refresh happens on activation, when the Reviews view is shown, every `prwalker.github.refreshMinutes` (5 by default) while VS Code has focus, when VS Code regains focus after that interval, and two seconds after one of your GitHub actions.
+- **Inbox:** one request per refresh. A refresh happens on activation, when the Reviews view is shown, every `scriptedreview.github.refreshMinutes` (5 by default) while VS Code has focus, when VS Code regains focus after that interval, and two seconds after one of your GitHub actions.
 - **An open PR:** one request for its conversation, and one for each action you take (Post Reply, Resolve, Submit).
 - **When GitHub's rate limit is nearly used up** (under 10% left), automatic refresh pauses until the limit resets, and the view says until when. **Refresh** still works.
 - **Nothing else.** Links in PR descriptions and comments are shown, never opened. Avatars are not loaded.
@@ -172,16 +172,16 @@ For **GitHub Enterprise Server**, set `prwalker.github.server` to your server's 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `prwalker.github.server` | `https://github.com` | The GitHub server. Set your GitHub Enterprise Server address for a company server. |
-| `prwalker.github.refreshMinutes` | `5` | How often the inbox refreshes while VS Code has focus (minimum 1). `0` turns the timer off. Refresh and the other triggers still work. |
-| `prwalker.github.notifyBadge` | `true` | Show the attention count on the PRWalker activity bar icon. `false` hides it. |
+| `scriptedreview.github.server` | `https://github.com` | The GitHub server. Set your GitHub Enterprise Server address for a company server. |
+| `scriptedreview.github.refreshMinutes` | `5` | How often the inbox refreshes while VS Code has focus (minimum 1). `0` turns the timer off. Refresh and the other triggers still work. |
+| `scriptedreview.github.notifyBadge` | `true` | Show the attention count on the ScriptedReview activity bar icon. `false` hides it. |
 
 ## Static analysis (v1.4)
 
 **Run Static Analysis…** runs the linters and analyzers you already have on the changed lines of the open PR. Their findings appear next to Copilot's, as separate comments. You accept, reject, modify or skip each one like a Copilot finding. Accepted ones are posted with the review, and a one-line fix becomes a GitHub suggestion.
 
-- **Nothing is bundled.** PRWalker runs the tools on your `PATH`, in your workspace (`node_modules`, `.venv`) or at the paths you set. A tool that is not installed is shown as "not found", not as an error.
-- **Only the PR's code.** Findings are kept for changed lines by default (`prwalker.analysis.filter`). A file that differs from the PR head is not analyzed in a working tree; the run says which branch to check out.
+- **Nothing is bundled.** ScriptedReview runs the tools on your `PATH`, in your workspace (`node_modules`, `.venv`) or at the paths you set. A tool that is not installed is shown as "not found", not as an error.
+- **Only the PR's code.** Findings are kept for changed lines by default (`scriptedreview.analysis.filter`). A file that differs from the PR head is not analyzed in a working tree; the run says which branch to check out.
 - **CI results.** On a connected GitHub PR, the run also reads the check-run annotations of the head commit and the open code-scanning alerts. A source that is not available is shown as such.
 - **Import SARIF…** adds findings from any SARIF 2.1.0 file, for example a CI artifact. A file for another commit is skipped.
 - **Findings do not block Finish.** They are not part of the walk. Copilot sees them in the PR summary and in the diff, and is told not to repeat them as issues.
@@ -197,27 +197,27 @@ For **GitHub Enterprise Server**, set `prwalker.github.server` to your server's 
 | `clang-tidy` | C, C++ | files | `.clang-tidy` or `compile_commands.json` |
 | `cppcheck` | C, C++ | files | `cppcheck` on PATH |
 | `clippy` | Rust | project | `Cargo.toml` |
-| `pmd` | Java | files | `prwalker.analysis.paths.pmd` on Windows |
-| `checkstyle` | Java | files | `checkstyle.xml` and `prwalker.analysis.paths.checkstyle` (a jar) |
+| `pmd` | Java | files | `scriptedreview.analysis.paths.pmd` on Windows |
+| `checkstyle` | Java | files | `checkstyle.xml` and `scriptedreview.analysis.paths.checkstyle` (a jar) |
 | `dart` | Dart | project | `pubspec.yaml` |
 | `semgrep` | any | files | `.semgrep.yml` or `.semgrep/` |
 
-"Project" tools run on the whole project, so they need the PR to be checked out. "Files" tools run on the changed files. Your own analyzers go in `prwalker.analysis.custom`.
+"Project" tools run on the whole project, so they need the PR to be checked out. "Files" tools run on the changed files. Your own analyzers go in `scriptedreview.analysis.custom`.
 
 ### Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `prwalker.analysis.tools` | all presets | Presets to use. Remove a name to turn it off. |
-| `prwalker.analysis.filter` | `added` | `added`: changed lines. `diffContext`: changed hunks. `file`: anywhere in a changed file. |
-| `prwalker.analysis.minLevel` | `warning` | Lowest level shown. |
-| `prwalker.analysis.maxFindings` | `50` | Most findings kept per run. Errors first. |
-| `prwalker.analysis.maxPerRule` | `5` | Most findings kept per tool and rule. |
-| `prwalker.analysis.timeoutSeconds` | `120` | Time limit per tool. |
-| `prwalker.analysis.github` | `true` | Read CI annotations and code-scanning alerts for a GitHub PR. |
-| `prwalker.analysis.pmdRuleset` | `rulesets/java/quickstart.xml` | Ruleset for PMD. |
-| `prwalker.analysis.paths` | `{}` | Where a tool is installed, by name. Machine scope: set it in User settings. |
-| `prwalker.analysis.custom` | `[]` | Your own analyzers. Machine scope. |
+| `scriptedreview.analysis.tools` | all presets | Presets to use. Remove a name to turn it off. |
+| `scriptedreview.analysis.filter` | `added` | `added`: changed lines. `diffContext`: changed hunks. `file`: anywhere in a changed file. |
+| `scriptedreview.analysis.minLevel` | `warning` | Lowest level shown. |
+| `scriptedreview.analysis.maxFindings` | `50` | Most findings kept per run. Errors first. |
+| `scriptedreview.analysis.maxPerRule` | `5` | Most findings kept per tool and rule. |
+| `scriptedreview.analysis.timeoutSeconds` | `120` | Time limit per tool. |
+| `scriptedreview.analysis.github` | `true` | Read CI annotations and code-scanning alerts for a GitHub PR. |
+| `scriptedreview.analysis.pmdRuleset` | `rulesets/java/quickstart.xml` | Ruleset for PMD. |
+| `scriptedreview.analysis.paths` | `{}` | Where a tool is installed, by name. Machine scope: set it in User settings. |
+| `scriptedreview.analysis.custom` | `[]` | Your own analyzers. Machine scope. |
 
 Other commands: **Import SARIF…**, **Clear Static Analysis**, **Reset Analyzer Consent**.
 
@@ -226,15 +226,15 @@ Other commands: **Import SARIF…**, **Clear Static Analysis**, **Reset Analyzer
 - **Only you start a run.** Nothing runs when a PR opens or on a timer. No Copilot tool can run an analyzer or choose a command.
 - **Consent.** The first run in a workspace names the tools that run code from the repository (ESLint loads its config, clippy runs the build). **Run Without Them** skips them. **Reset Analyzer Consent** asks again.
 - **No shell.** Tools start with an argument list. `.cmd`, `.bat` and `.ps1` launchers are refused. A file name from the PR is passed only as `./<path>`, as a file list, or as the stdin name.
-- **User settings only** for tool paths and custom analyzers. A repository's `.vscode/settings.json` cannot choose what PRWalker runs.
+- **User settings only** for tool paths and custom analyzers. A repository's `.vscode/settings.json` cannot choose what ScriptedReview runs.
 - **Tool output is text.** Messages are shown as plain text. Help links are kept only when they are `http` or `https`.
 
 ### Custom analyzer
 
-Add an entry to `prwalker.analysis.custom` in your User settings:
+Add an entry to `scriptedreview.analysis.custom` in your User settings:
 
 ```json
-"prwalker.analysis.custom": [
+"scriptedreview.analysis.custom": [
   {
     "name": "mylint",
     "command": ["mylint", "--format", "gcc"],
@@ -253,16 +253,16 @@ Add an entry to `prwalker.analysis.custom` in your User settings:
 
 | Tool | Purpose |
 |---|---|
-| `prwalker_loadPR` | Load a PR/MR (`#42`, `!42`, a GitHub or GitLab URL) or two refs (`head`, `base`). Returns refs, title, commits and a compact file list. No hunks. |
-| `prwalker_getDiff` | Unified diff of one file, annotated `BASE\|HEAD\|op text`. Paged with a cursor. |
-| `prwalker_startTour` | Start a scenario: title, setting (domain, existing design, design change), mode (`quick` or `full`), sections and steps. Validated first. |
-| `prwalker_editTour` | Add, update or withdraw steps of the running tour. Withdrawn steps stay visible with their reason. |
-| `prwalker_reply` | Append an agent reply to a step's comment thread. |
-| `prwalker_awaitHuman` | Long-poll for the next human event (question, answer, section done, tour done) or timeout. `waitSeconds: 0` returns the current state. |
+| `scriptedreview_loadPR` | Load a PR/MR (`#42`, `!42`, a GitHub or GitLab URL) or two refs (`head`, `base`). Returns refs, title, commits and a compact file list. No hunks. |
+| `scriptedreview_getDiff` | Unified diff of one file, annotated `BASE\|HEAD\|op text`. Paged with a cursor. |
+| `scriptedreview_startTour` | Start a scenario: title, setting (domain, existing design, design change), mode (`quick` or `full`), sections and steps. Validated first. |
+| `scriptedreview_editTour` | Add, update or withdraw steps of the running tour. Withdrawn steps stay visible with their reason. |
+| `scriptedreview_reply` | Append an agent reply to a step's comment thread. |
+| `scriptedreview_awaitHuman` | Long-poll for the next human event (question, answer, section done, tour done) or timeout. `waitSeconds: 0` returns the current state. |
 
 ## Keys
 
-Keyboard shortcuts are optional. Each one has a visible button, and the shortcut appears in the button's tooltip. They are active while a review is open (`prwalker.active`).
+Keyboard shortcuts are optional. Each one has a visible button, and the shortcut appears in the button's tooltip. They are active while a review is open (`scriptedreview.active`).
 
 | Key | Command |
 |---|---|
@@ -283,23 +283,23 @@ Views: **Review** (the walk, the changed files under **Files** with reviewed fil
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `prwalker.host` | `auto` | `auto`, `github`, `gitlab` or `git`. How PR numbers are interpreted. |
-| `prwalker.defaultRemote` | `origin` | Remote used to fetch PRs/MRs when not given. |
-| `prwalker.fetchMetadata` | `true` | Fetch the PR/MR title and description from the host API (optional). |
-| `prwalker.gitlabApiUrl` | `""` | GitLab API base URL. Empty: derived from the remote. |
-| `prwalker.awaitTimeoutSeconds` | `300` | Default wait of `prwalker_awaitHuman` (10 to 1800). |
-| `prwalker.maxIdleMinutes` | `15` | After this long without any PRWalker action, Copilot is told to stop waiting. Copilot waits again when you click **Ask Copilot**. `0` = wait forever. |
-| `prwalker.reviewFolder` | `.pr` | Folder in the repository where reviews are saved. |
-| `prwalker.submitEvent` | removed in v1.3 | The outcome (Approve, Request changes or Comment) is chosen when you submit. |
-| `prwalker.diffContextLines` | `3` | Context lines around changes in `getDiff` (0 to 20). |
-| `prwalker.limits.maxSteps` | `20` | Maximum steps in a tour. |
-| `prwalker.limits.maxIssues` | `10` | Maximum issue steps. |
-| `prwalker.limits.maxQuestions` | `3` | Maximum question steps. |
-| `prwalker.limits.maxBodyWords` | `100` | Maximum words in a step body. |
-| `prwalker.limits.maxContextWords` | `60` | Maximum words in a context step body. |
-| `prwalker.github.server` | `https://github.com` | GitHub server for the review manager (v1.3). Set it for GitHub Enterprise Server. |
-| `prwalker.github.refreshMinutes` | `5` | Inbox refresh interval while focused (v1.3). `0` turns the timer off. |
-| `prwalker.github.notifyBadge` | `true` | Attention count on the activity bar icon (v1.3). |
+| `scriptedreview.host` | `auto` | `auto`, `github`, `gitlab` or `git`. How PR numbers are interpreted. |
+| `scriptedreview.defaultRemote` | `origin` | Remote used to fetch PRs/MRs when not given. |
+| `scriptedreview.fetchMetadata` | `true` | Fetch the PR/MR title and description from the host API (optional). |
+| `scriptedreview.gitlabApiUrl` | `""` | GitLab API base URL. Empty: derived from the remote. |
+| `scriptedreview.awaitTimeoutSeconds` | `300` | Default wait of `scriptedreview_awaitHuman` (10 to 1800). |
+| `scriptedreview.maxIdleMinutes` | `15` | After this long without any ScriptedReview action, Copilot is told to stop waiting. Copilot waits again when you click **Ask Copilot**. `0` = wait forever. |
+| `scriptedreview.reviewFolder` | `.pr` | Folder in the repository where reviews are saved. |
+| `scriptedreview.submitEvent` | removed in v1.3 | The outcome (Approve, Request changes or Comment) is chosen when you submit. |
+| `scriptedreview.diffContextLines` | `3` | Context lines around changes in `getDiff` (0 to 20). |
+| `scriptedreview.limits.maxSteps` | `20` | Maximum steps in a tour. |
+| `scriptedreview.limits.maxIssues` | `10` | Maximum issue steps. |
+| `scriptedreview.limits.maxQuestions` | `3` | Maximum question steps. |
+| `scriptedreview.limits.maxBodyWords` | `100` | Maximum words in a step body. |
+| `scriptedreview.limits.maxContextWords` | `60` | Maximum words in a context step body. |
+| `scriptedreview.github.server` | `https://github.com` | GitHub server for the review manager (v1.3). Set it for GitHub Enterprise Server. |
+| `scriptedreview.github.refreshMinutes` | `5` | Inbox refresh interval while focused (v1.3). `0` turns the timer off. |
+| `scriptedreview.github.notifyBadge` | `true` | Attention count on the activity bar icon (v1.3). |
 
 ## Setup (development)
 
@@ -324,13 +324,13 @@ The integration test uses the cached VS Code in `.vscode-test/`, or the executab
 ## Privacy and safety
 
 - **No telemetry.** The extension makes no network calls of its own, except git fetch, the optional PR/MR metadata request to GitHub or GitLab, and the GitHub requests listed under "What is sent to GitHub, and when".
-- **Copilot only on request.** PRWalker sends nothing to Copilot until you ask for it with a button.
-- **Read-only.** Fetched refs live under `refs/prwalker/*`. The working tree, index and current branch are never changed. Content is read with `git show` at pinned SHAs.
-- **Reviews stay local.** Reviews are written to `.pr` in your repository. They hold no absolute paths. PRWalker does not commit them.
+- **Copilot only on request.** ScriptedReview sends nothing to Copilot until you ask for it with a button.
+- **Read-only.** Fetched refs live under `refs/scriptedreview/*`. The working tree, index and current branch are never changed. Content is read with `git show` at pinned SHAs.
+- **Reviews stay local.** Reviews are written to `.pr` in your repository. They hold no absolute paths. ScriptedReview does not commit them.
 - **No shell.** Git runs through `execFile` with argument arrays. LLM-supplied refs and paths are validated (no leading `-`, no `..`, no absolute paths, no shell metacharacters), and `--` is used before paths.
 - **Tokens** (GitHub and GitLab) are stored in VS Code SecretStorage, or in your VS Code account. They are never written to settings, reviews or reports.
-- **Markdown** in comments is trusted only for the PRWalker commands that its buttons use.
-- **Workspace trust.** PRWalker runs git in the workspace, so it is not supported in untrusted workspaces.
+- **Markdown** in comments is trusted only for the ScriptedReview commands that its buttons use.
+- **Workspace trust.** ScriptedReview runs git in the workspace, so it is not supported in untrusted workspaces.
 
 ## Status
 

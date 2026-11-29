@@ -96,7 +96,7 @@ async function resolveBase(git: IGit, spec: PrSpec, remote: string, hasRemotes: 
   const isPr = spec.number !== undefined;
   const name = spec.baseRef ?? (hasRemotes ? await defaultBranch(git, remote) : undefined);
   if (isPr && name && hasRemotes && /^[A-Za-z0-9._\/-]+$/.test(name)) {
-    const local = `refs/prwalker/base/${name}`;
+    const local = `refs/scriptedreview/base/${name}`;
     try {
       await fetchRef(git, remote, `+refs/heads/${name}:${local}`);
       candidates.push(local);
@@ -160,7 +160,7 @@ async function safeMeta(opts: LoadOpts, spec: PrSpec, remote?: Remote): Promise<
 export async function getFileDiff(git: IGit, pr: PrInfo, file: string, context: number): Promise<FileDiff> {
   const path = normalizePath(file);
   const known = pr.files.find((f) => f.path === path || f.oldPath === path);
-  if (!known) throw new Error(`'${file}' is not in this PR — use a path from the prwalker_loadPR file list.`);
+  if (!known) throw new Error(`'${file}' is not in this PR — use a path from the scriptedreview_loadPR file list.`);
   const ctx = Math.max(0, Math.min(20, Math.trunc(context)));
   const paths = known.oldPath ? [known.oldPath, known.path] : [known.path];
   const text = await git.run(['diff', '-M', ...DIFF_ARGS, `-U${ctx}`, pr.baseSha, pr.headSha, '--', ...paths]);

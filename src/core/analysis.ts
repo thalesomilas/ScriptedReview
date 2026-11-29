@@ -51,7 +51,7 @@ export const PRESETS: readonly AnalyzerSpec[] = [
 export const LEVEL_RANK: Record<FindingLevel, number> = { error: 3, warning: 2, note: 1 };
 
 const NEEDS_PATH_HINT: Record<string, string> = {
-  checkstyle: 'checkstyle: set prwalker.analysis.paths.checkstyle to the Checkstyle jar',
+  checkstyle: 'checkstyle: set scriptedreview.analysis.paths.checkstyle to the Checkstyle jar',
 };
 
 function matchesExt(path: string, exts: readonly string[]): boolean {
@@ -83,7 +83,7 @@ export function selectPresets(
       if (config === undefined) continue;
     }
     if (spec.needsPath && !opts.paths[spec.name]) {
-      skipped.push({ name: spec.name, reason: NEEDS_PATH_HINT[spec.name] ?? `${spec.name}: set prwalker.analysis.paths.${spec.name}` });
+      skipped.push({ name: spec.name, reason: NEEDS_PATH_HINT[spec.name] ?? `${spec.name}: set scriptedreview.analysis.paths.${spec.name}` });
       continue;
     }
     run.push({ spec, files: matched, config });

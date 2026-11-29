@@ -43,7 +43,7 @@ export function makeFetchMeta(deps: Deps) {
       return fetchGitHubMeta(fetchImpl, { projectPath, number: spec.number, token: await githubToken() });
     }
     if (spec.host === 'gitlab' && remote) {
-      const token = await deps.context.secrets.get('prwalker.gitlabToken');
+      const token = await deps.context.secrets.get('scriptedreview.gitlabToken');
       const apiUrl = cfg().get<string>('gitlabApiUrl') || undefined;
       return fetchGitLabMeta(fetchImpl, { ...remote, number: spec.number, token, apiUrl });
     }

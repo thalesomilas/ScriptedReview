@@ -5,7 +5,7 @@ import { Git, assertSafeRef, assertSafePath, findRepoRoot } from '../../src/core
 import { makeRepo, type TempRepo } from './helpers/gitRepo';
 
 describe('assertSafeRef', () => {
-  it.each(['main', 'feature/x', 'v1.2', 'HEAD~1', 'refs/prwalker/pr/4'])('accepts %s', (ref) => {
+  it.each(['main', 'feature/x', 'v1.2', 'HEAD~1', 'refs/scriptedreview/pr/4'])('accepts %s', (ref) => {
     expect(() => assertSafeRef(ref)).not.toThrow();
   });
 
@@ -30,7 +30,7 @@ describe('Git against a temp repository', () => {
   let featureSha: string;
 
   beforeAll(() => {
-    repo = makeRepo('prwalker-git-');
+    repo = makeRepo('scriptedreview-git-');
     repo.write('src/a.ts', 'one\ntwo\nthree\n');
     repo.write('src/grüße.ts', 'ü content\n');
     initialSha = repo.commit('initial');

@@ -106,8 +106,8 @@ export class PrActions {
     const report = hadReview ? (saved ? await this.reportOfOpen() : await this.reportIn(dir)) : undefined;
     session.clear();
     comments.clear();
-    setContext('prwalker.active', false);
-    setContext('prwalker.hasTour', false);
+    setContext('scriptedreview.active', false);
+    setContext('scriptedreview.hasTour', false);
     if (!announce || !hadReview) return true;
     const text = mode === 'complete' ? 'Review finished.' : 'Review closed.';
     const canSubmit = mode === 'complete' && !submitted && !!link;
@@ -117,7 +117,7 @@ export class PrActions {
       else if (pick === 'Submit to GitHub…' && link) {
         await this.parts.inbox.reloadSaved();
         if (!(await this.openPullRequest(link))) return;
-        await vscode.commands.executeCommand('prwalker.submitReview');
+        await vscode.commands.executeCommand('scriptedreview.submitReview');
       }
     });
     return true;
@@ -135,7 +135,7 @@ export class PrActions {
   private async showOpened(): Promise<void> {
     const { session } = this;
     const { walker, review } = this.parts;
-    await vscode.commands.executeCommand('workbench.view.extension.prwalker');
+    await vscode.commands.executeCommand('workbench.view.extension.scriptedreview');
     const step = session.tour ? (session.currentStepId ? session.getStep(session.currentStepId) : undefined) ?? session.tour.steps[0] : undefined;
     if (step) await walker.openStep(step); else await walker.showAbout();
     await review.reveal();
@@ -150,10 +150,10 @@ export class PrActions {
     if (mode === 'resume' && session.hasReview && summary.recordId === session.recordId) { await this.showOpened(); return; }
     const git = gitAt(this.deps, saved.root);
     const rec = await loadReview(summary.file, git.repoRoot);
-    if (!rec) { void vscode.window.showErrorMessage(`PRWalker: the review "${summary.title}" could not be read.`); return; }
+    if (!rec) { void vscode.window.showErrorMessage(`ScriptedReview: the review "${summary.title}" could not be read.`); return; }
     const missing = await this.missingSha(git, [rec.pr.baseSha, rec.pr.headSha]);
     if (missing) {
-      void vscode.window.showErrorMessage(`PRWalker: cannot open "${summary.title}": commit ${missing.slice(0, 12)} is not in this repository. Fetch it and try again.`);
+      void vscode.window.showErrorMessage(`ScriptedReview: cannot open "${summary.title}": commit ${missing.slice(0, 12)} is not in this repository. Fetch it and try again.`);
       return;
     }
     // Everything is checked before the open review is closed; if it cannot be saved it stays open.
@@ -162,7 +162,7 @@ export class PrActions {
     try { session.loadRecord(rec, mode); } catch (e) {
       session.clear();
       comments.clear();
-      void vscode.window.showErrorMessage(`PRWalker: This review file is damaged: ${e instanceof Error ? e.message : String(e)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: This review file is damaged: ${e instanceof Error ? e.message : String(e)}`);
       return;
     } finally { this.opening = false; }
     if (!summary.legacy) writer.markSaved(summary.dir);
@@ -179,7 +179,7 @@ export class PrActions {
   // ---------------------------------------------------------------- open a pull request
 
   private opts(): Parameters<typeof loadPr>[2] {
-    const cfg = vscode.workspace.getConfiguration('prwalker');
+    const cfg = vscode.workspace.getConfiguration('scriptedreview');
     return {
       hostSetting: cfg.get<'auto' | Host>('host', 'auto'),
       defaultRemote: cfg.get<string>('defaultRemote', 'origin') || 'origin',
@@ -236,7 +236,7 @@ export class PrActions {
         if (link) {
           const repo = await this.repoOf(link);
           if (!repo) {
-            void vscode.window.showWarningMessage(`PRWalker: ${link.owner}/${link.repo} is not open in this workspace, so its pull request cannot be fetched.`, 'Open on GitHub').then((p) => {
+            void vscode.window.showWarningMessage(`ScriptedReview: ${link.owner}/${link.repo} is not open in this workspace, so its pull request cannot be fetched.`, 'Open on GitHub').then((p) => {
               const url = item ? itemUrl(item) : `${link!.server}/${link!.owner}/${link!.repo}/pull/${link!.number}`;
               if (p && url) void vscode.env.openExternal(vscode.Uri.parse(url));
             });
@@ -251,7 +251,7 @@ export class PrActions {
           // The PR cannot be fetched (offline, deleted ref): a saved review of it still opens.
           const fallback = item ? inbox.savedOf(item)[0] : undefined;
           if (fallback) { await this.loadSaved(fallback, 'resume'); return true; }
-          void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+          void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
           return false;
         }
         const prLink = link ?? pr.link;
@@ -266,7 +266,7 @@ export class PrActions {
       });
     } catch (e) {
       this.deps.log.error(`openPullRequest failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
-      void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     } finally { this.busy = false; }
   }
@@ -277,7 +277,7 @@ export class PrActions {
     const { session } = this;
     const { inbox } = this.parts;
     const pr = session.pr;
-    if (!pr) { this.info('PRWalker: open a pull request first.'); return; }
+    if (!pr) { this.info('ScriptedReview: open a pull request first.'); return; }
     const earlier = inbox.earlierReview(pr, session.recordId);
     const link = inbox.linkOf(pr);
     if (!earlier || !link) { this.info('You have no earlier review of this pull request.'); return; }
@@ -299,7 +299,7 @@ export class PrActions {
   async walkWithCopilot(): Promise<void> {
     const { session } = this;
     const pr = session.pr;
-    if (!pr) { this.info('PRWalker: open a pull request first.'); return; }
+    if (!pr) { this.info('ScriptedReview: open a pull request first.'); return; }
     const modes: Array<vscode.QuickPickItem & { mode: TourMode }> = [
       { label: 'Quick pass', description: 'issues and questions', mode: 'quick' },
       { label: 'Full walkthrough', description: 'with explanations', mode: 'full' },

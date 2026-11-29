@@ -23,7 +23,7 @@ describe('reviewKey (DD-27)', () => {
   it('git uses the cleaned head ref', () => {
     expect(reviewKey(spec({ headRef: 'feature/improvements' }))).toBe('feature-improvements@280dd01');
     expect(reviewKey(spec({ headRef: 'refs/heads/feat/x' }))).toBe('feat-x@280dd01');
-    expect(reviewKey(spec({ headRef: 'refs/prwalker/pr-5' }))).toBe('pr-5@280dd01');
+    expect(reviewKey(spec({ headRef: 'refs/scriptedreview/pr-5' }))).toBe('pr-5@280dd01');
     expect(reviewKey(spec({ headRef: 'refs/remotes/origin/dev' }))).toBe('dev@280dd01');
     expect(reviewKey(spec({ headRef: 'a b//c:d' }))).toBe('a-b-c-d@280dd01');
     expect(reviewKey(spec({ headRef: '..weird..' }))).toBe('weird@280dd01');

@@ -18,7 +18,7 @@ import { gitUri, threadDocUri } from './uris';
 import { diffTargets } from './walker';
 
 /** The commands the GitHub thread action bar may run. Bodies from GitHub are sanitized, so only these links can carry them. */
-const ACTIONS = ['prwalker.resolveThread', 'prwalker.unresolveThread', 'prwalker.draftReply'];
+const ACTIONS = ['scriptedreview.resolveThread', 'scriptedreview.unresolveThread', 'scriptedreview.draftReply'];
 
 function md(value: string): vscode.MarkdownString {
   const m = new vscode.MarkdownString(value, true);
@@ -48,11 +48,11 @@ const isHttp = (u: string | undefined): u is string => !!u && /^https?:\/\//i.te
 export interface ConversationGroups { open: PlacedThread[]; resolved: PlacedThread[]; outdated: PlacedThread[] }
 
 /**
- * The `prwalker-github` comment controller (DD-39): the PR's GitHub threads on the diff, Post Reply, Resolve,
+ * The `scriptedreview-github` comment controller (DD-39): the PR's GitHub threads on the diff, Post Reply, Resolve,
  * Copilot drafts. Also the model of the Review view's Conversation group.
  */
 export class GitHubThreads implements vscode.Disposable {
-  private readonly controller = vscode.comments.createCommentController('prwalker-github', 'GitHub');
+  private readonly controller = vscode.comments.createCommentController('scriptedreview-github', 'GitHub');
   private readonly vsThreads = new Map<string, { thread: vscode.CommentThread; sig: string }>();
   private readonly idOfThread = new WeakMap<vscode.CommentThread, string>();
   private readonly idOfComment = new WeakMap<vscode.Comment, string>();
@@ -94,20 +94,20 @@ export class GitHubThreads implements vscode.Disposable {
       this.disposables.push(vscode.commands.registerCommand(id, async (...a: unknown[]) => {
         try { await (fn as (...x: unknown[]) => unknown)(...a); } catch (e) {
           deps.log.error(`${id} failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
-          void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+          void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
         }
       }));
     };
-    reg('prwalker.postReply', (reply?: vscode.CommentReply) => this.postReply(reply));
-    reg('prwalker.resolveThread', (arg?: unknown) => this.setResolved(arg, true));
-    reg('prwalker.unresolveThread', (arg?: unknown) => this.setResolved(arg, false));
-    reg('prwalker.draftReply', (arg?: unknown) => this.draftReply(arg));
-    reg('prwalker.openThread', (arg?: unknown) => this.openThread(arg));
-    reg('prwalker.postDraft', (c?: vscode.Comment) => this.postDraft(c));
-    reg('prwalker.editDraft', (c?: vscode.Comment) => this.editDraft(c));
-    reg('prwalker.saveDraftEdit', (c?: vscode.Comment) => this.saveDraftEdit(c));
-    reg('prwalker.cancelDraftEdit', (c?: vscode.Comment) => this.cancelDraftEdit(c));
-    reg('prwalker.discardDraft', (c?: vscode.Comment) => this.discardDraft(c));
+    reg('scriptedreview.postReply', (reply?: vscode.CommentReply) => this.postReply(reply));
+    reg('scriptedreview.resolveThread', (arg?: unknown) => this.setResolved(arg, true));
+    reg('scriptedreview.unresolveThread', (arg?: unknown) => this.setResolved(arg, false));
+    reg('scriptedreview.draftReply', (arg?: unknown) => this.draftReply(arg));
+    reg('scriptedreview.openThread', (arg?: unknown) => this.openThread(arg));
+    reg('scriptedreview.postDraft', (c?: vscode.Comment) => this.postDraft(c));
+    reg('scriptedreview.editDraft', (c?: vscode.Comment) => this.editDraft(c));
+    reg('scriptedreview.saveDraftEdit', (c?: vscode.Comment) => this.saveDraftEdit(c));
+    reg('scriptedreview.cancelDraftEdit', (c?: vscode.Comment) => this.cancelDraftEdit(c));
+    reg('scriptedreview.discardDraft', (c?: vscode.Comment) => this.discardDraft(c));
     if (deps.session.pr) this.scheduleLoad();
   }
 
@@ -269,9 +269,9 @@ export class GitHubThreads implements vscode.Disposable {
     const arg = encodeURIComponent(JSON.stringify([t.id]));
     const links = [
       t.isResolved
-        ? `[$(issue-reopened) Unresolve](command:prwalker.unresolveThread?${arg} "Reopen this thread on GitHub")`
-        : `[$(check) Resolve](command:prwalker.resolveThread?${arg} "Resolve this thread on GitHub")`,
-      `[$(sparkle) Draft reply with Copilot](command:prwalker.draftReply?${arg} "Copilot drafts a reply; you edit and post it")`,
+        ? `[$(issue-reopened) Unresolve](command:scriptedreview.unresolveThread?${arg} "Reopen this thread on GitHub")`
+        : `[$(check) Resolve](command:scriptedreview.resolveThread?${arg} "Resolve this thread on GitHub")`,
+      `[$(sparkle) Draft reply with Copilot](command:scriptedreview.draftReply?${arg} "Copilot drafts a reply; you edit and post it")`,
     ];
     if (isHttp(t.url)) links.push(`[$(link-external) Open on GitHub](${t.url})`);
     return links.join(' · ');
@@ -394,7 +394,7 @@ export class GitHubThreads implements vscode.Disposable {
 
   private async interactive() {
     const client = await this.connection.client({ interactive: true });
-    if (!client) void vscode.window.showInformationMessage('PRWalker: connect to GitHub first (Reviews view, Connect to GitHub…).');
+    if (!client) void vscode.window.showInformationMessage('ScriptedReview: connect to GitHub first (Reviews view, Connect to GitHub…).');
     return client;
   }
 
@@ -411,7 +411,7 @@ export class GitHubThreads implements vscode.Disposable {
     const client = await this.interactive();
     if (!client) return false;
     try { await replyToComment(client, this.link, first.databaseId, text); } catch (e) {
-      void vscode.window.showErrorMessage(`PRWalker: the reply was not posted. ${e instanceof Error ? e.message : String(e)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: the reply was not posted. ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
     const d = this.draftFor(id);
@@ -433,7 +433,7 @@ export class GitHubThreads implements vscode.Disposable {
     const client = await this.interactive();
     if (!client) return;
     try { await setThreadResolved(client, id, resolved); } catch (e) {
-      void vscode.window.showErrorMessage(`PRWalker: could not ${resolved ? 'resolve' : 'reopen'} the thread. ${e instanceof Error ? e.message : String(e)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: could not ${resolved ? 'resolve' : 'reopen'} the thread. ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     const v = this.vsThreads.get(id);
@@ -503,7 +503,7 @@ export class GitHubThreads implements vscode.Disposable {
     if (!p || !id) return;
     if (p.placement.kind === 'line') {
       const line = Math.min(p.placement.line, p.placement.endLine ?? p.placement.line);
-      await vscode.commands.executeCommand('prwalker.openLocation', { file: p.thread.path, line, side: p.placement.side });
+      await vscode.commands.executeCommand('scriptedreview.openLocation', { file: p.thread.path, line, side: p.placement.side });
       const v = this.vsThreads.get(id);
       if (v) v.thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
     } else {

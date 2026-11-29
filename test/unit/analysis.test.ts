@@ -46,7 +46,7 @@ describe('selectPresets', () => {
     const exists = (p: string) => p === 'checkstyle.xml';
     const without = selectPresets([cf('A.java')], { ...base, exists });
     expect(without.run.map((r) => r.spec.name)).toEqual(['pmd']);
-    expect(without.skipped).toEqual([{ name: 'checkstyle', reason: 'checkstyle: set prwalker.analysis.paths.checkstyle to the Checkstyle jar' }]);
+    expect(without.skipped).toEqual([{ name: 'checkstyle', reason: 'checkstyle: set scriptedreview.analysis.paths.checkstyle to the Checkstyle jar' }]);
     const withPath = selectPresets([cf('A.java')], { ...base, exists, paths: { checkstyle: '/x/cs.jar' } });
     expect(withPath.run.map((r) => r.spec.name)).toEqual(['pmd', 'checkstyle']);
   });
@@ -301,7 +301,7 @@ describe('buildReviewPayload with findings', () => {
     const p = buildReviewPayload(rec([fnd('sa:1', { ruleId: undefined })]), { event: 'COMMENT', lineInDiff: all });
     expect(p.comments[0].body.startsWith('**ruff** (warning)')).toBe(true);
     const none = buildReviewPayload(rec([]), { event: 'COMMENT', lineInDiff: all });
-    expect(none.body).toBe('PRWalker review of p#1: 0 findings, 0 notes.');
+    expect(none.body).toBe('ScriptedReview review of p#1: 0 findings, 0 notes.');
   });
   it('moves a finding outside the diff to the body and drops a suggestion whose range is outside', () => {
     const f = fnd('sa:1', { suggestion: 'a\nb', anchor: { file: 'a.py', line: 2, endLine: 3, side: 'head' } });

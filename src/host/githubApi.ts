@@ -25,7 +25,7 @@ export class GitHubError extends Error {
 /** Normalises a server setting ("github.com", "https://github.com/", "https://ghe.x.com") to an endpoint. Throws GitHubError 'invalid' for non-https or unparsable input. */
 export function endpointFor(server: string): GitHubEndpoint {
   const raw = (server ?? '').trim();
-  if (!raw) throw new GitHubError('The GitHub server is empty. Set prwalker.github.server to an https URL.', 'invalid');
+  if (!raw) throw new GitHubError('The GitHub server is empty. Set scriptedreview.github.server to an https URL.', 'invalid');
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
   let u: URL;
   try { u = new URL(withScheme); } catch {

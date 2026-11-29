@@ -43,7 +43,7 @@ function checkTitle(c: Ctx, path: string, v: unknown): void {
 }
 
 function normFile(c: Ctx, path: string, v: unknown): string | undefined {
-  if (typeof v !== 'string') { c.err(path, "must be a string — use a repo-relative path from prwalker_loadPR"); return undefined; }
+  if (typeof v !== 'string') { c.err(path, "must be a string — use a repo-relative path from scriptedreview_loadPR"); return undefined; }
   try {
     return normalizePath(v);
   } catch (e) {
@@ -61,23 +61,23 @@ function parseSide(c: Ctx, path: string, v: unknown): Side {
 
 function checkLine(c: Ctx, path: string, side: Side, file: string, line: unknown, label: string): line is number {
   if (typeof line !== 'number' || !Number.isInteger(line) || line < 1) {
-    c.err(path, `${label} must be a positive integer — use ${side.toUpperCase()} line numbers from prwalker_getDiff`);
+    c.err(path, `${label} must be a positive integer — use ${side.toUpperCase()} line numbers from scriptedreview_getDiff`);
     return false;
   }
   const count = c.lines(side, file);
   if (count === undefined) {
-    c.err(`${path}`, `file '${file}' does not exist at ${side} — use a path from prwalker_loadPR${side === 'head' ? " (side 'base' for deleted code)" : ''}`);
+    c.err(`${path}`, `file '${file}' does not exist at ${side} — use a path from scriptedreview_loadPR${side === 'head' ? " (side 'base' for deleted code)" : ''}`);
     return false;
   }
   if (line > count) {
-    c.err(path, `${label} ${line} is past the end of '${file}' at ${side} (${count} lines) — use ${side.toUpperCase()} line numbers from prwalker_getDiff`);
+    c.err(path, `${label} ${line} is past the end of '${file}' at ${side} (${count} lines) — use ${side.toUpperCase()} line numbers from scriptedreview_getDiff`);
     return false;
   }
   return true;
 }
 
 function parseAnchor(c: Ctx, path: string, v: unknown): Anchor | undefined {
-  if (!isRec(v)) { c.err(path, "missing — add {file, line, endLine?, side?} using line numbers from prwalker_getDiff"); return undefined; }
+  if (!isRec(v)) { c.err(path, "missing — add {file, line, endLine?, side?} using line numbers from scriptedreview_getDiff"); return undefined; }
   const file = normFile(c, `${path}.file`, v.file);
   const side = parseSide(c, `${path}.side`, v.side);
   if (file === undefined) return undefined;
@@ -177,7 +177,7 @@ function checkSkim(c: Ctx, path: string, files: unknown): string[] | undefined {
     const file = normFile(c, `${path}.files[${i}]`, f);
     if (file === undefined) return;
     if (c.lines('head', file) === undefined && c.lines('base', file) === undefined) {
-      c.err(`${path}.files[${i}]`, `'${file}' is not in the repo at base or head — use paths from prwalker_loadPR`);
+      c.err(`${path}.files[${i}]`, `'${file}' is not in the repo at base or head — use paths from scriptedreview_loadPR`);
     } else out.push(file);
   });
   return out;

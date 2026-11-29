@@ -30,11 +30,11 @@ export interface SubmitParts { connection: GitHubConnection; inbox: InboxView; s
 
 export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts: SubmitParts): void {
   const { context, session, log } = deps;
-  context.subscriptions.push(vscode.commands.registerCommand('prwalker.submitReview', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('scriptedreview.submitReview', async () => {
     try { await submit(); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       log.error(`submitReview failed: ${msg}`);
-      void vscode.window.showErrorMessage(`PRWalker: submit failed. ${msg}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: submit failed. ${msg}`);
     }
   }));
 
@@ -44,7 +44,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
     const known = pr.link ?? parts.inbox.linkOf(pr);
     if (known) return known;
     const ep = parts.connection.endpoint();
-    const remote = pr.spec.remote ?? vscode.workspace.getConfiguration('prwalker').get<string>('defaultRemote', 'origin');
+    const remote = pr.spec.remote ?? vscode.workspace.getConfiguration('scriptedreview').get<string>('defaultRemote', 'origin');
     try {
       const url = (await (await deps.getGit()).run(['remote', 'get-url', remote])).trim();
       const slug = parseRemoteSlug(url, ep.webHost);
@@ -55,7 +55,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
 
   async function submit(): Promise<void> {
     const pr = session.pr;
-    if (!pr) { void vscode.window.showInformationMessage('PRWalker: open a pull request first.'); return; }
+    if (!pr) { void vscode.window.showInformationMessage('ScriptedReview: open a pull request first.'); return; }
     const link = await linkOfPr();
     if (!link) {
       void vscode.window.showInformationMessage('Posting is supported for GitHub pull requests whose repository is on the configured GitHub server.');
@@ -135,7 +135,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
 
     // 4. Post, read back, record.
     const client = await parts.connection.client({ interactive: true });
-    if (!client) { void vscode.window.showInformationMessage('PRWalker: connect to GitHub first (Reviews view, Connect to GitHub…).'); return; }
+    if (!client) { void vscode.window.showInformationMessage('ScriptedReview: connect to GitHub first (Reviews view, Connect to GitHub…).'); return; }
     let res: { id?: number; html_url?: string } | undefined;
     try {
       const repo = `${encodeURIComponent(link.owner)}/${encodeURIComponent(link.repo)}`;
@@ -145,7 +145,7 @@ export function registerSubmit(deps: ExtensionDeps, lines: DiffLineCache, parts:
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       log.error(`review post failed: ${msg}`);
-      void vscode.window.showErrorMessage(`PRWalker: the review was not posted. ${msg}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: the review was not posted. ${msg}`);
       return;
     }
     const reviewId = typeof res?.id === 'number' ? res.id : undefined;
