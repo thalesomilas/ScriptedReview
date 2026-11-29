@@ -2,6 +2,18 @@
 
 All notable changes to ScriptedReview (formerly PRWalker) are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## 1.6.3 — 2026-11-29
+
+### Changed
+
+- Version bump. Reinstalls the 1.6.2 change: the left bar keeps the git pull request icon, and the eyes are the extension logo only.
+
+## 1.6.2 — 2026-11-29
+
+### Changed
+
+- The activity bar keeps the git pull request icon, as before. The eyes are the extension logo only, shown in the Extensions view and on the Marketplace.
+
 ## 1.6.1 — 2026-11-29
 
 ### Changed
@@ -17,7 +29,7 @@ All notable changes to ScriptedReview (formerly PRWalker) are documented here. T
 
 ### Added
 
-- Logo: a pair of eyes made from the ThalesoMilas mark, mirrored, in white on a transparent background (`media/icon.png`). The activity bar uses the same eyes in white (`media/activity.svg`).
+- Logo: a pair of eyes made from the ThalesoMilas mark, mirrored, in white on a transparent background (`media/icon.png`). The eyes are the extension logo only.
 
 ## 1.4.0 — 2026-11-22
 
