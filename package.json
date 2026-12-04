@@ -4,6 +4,10 @@
   "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, static-analysis results on changed lines, one-key verdicts, live Q&A.",
   "version": "1.6.4",
   "publisher": "thalesomilas",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thalesomilas/ScriptedReview.git"
+  },
   "icon": "media/icon.png",
   "license": "MIT",
   "private": true,

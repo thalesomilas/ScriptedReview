@@ -4,6 +4,12 @@
 
 ScriptedReview is a lightweight VS Code extension. An LLM (Copilot agent mode, with any model) reviews a pull request and then *walks you through it in the editor*: it opens the diff at the right spot, shows each finding inline on the exact lines, asks you what it cannot know, and adapts the rest of the tour to your verdicts. You never have to hunt for the code.
 
+## See it work
+
+![A local review in ScriptedReview: pick a branch, walk the findings on the diff, accept one, answer a question, finish, and start another review of the same branch](docs/demo.gif)
+
+*A local review from start to finish on a small sample repository, recorded in VS Code. The text of the walk is scripted for this recording. In normal use your Copilot agent writes it.*
+
 ## 30-second pitch
 
 - **Ordered walk, not a wall of text.** The agent orders the review by data flow and concern, and opens each step centred on its anchor line.
