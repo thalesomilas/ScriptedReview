@@ -1,22 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="ScriptedReview">
-  <!-- A pair of eyes made from the ThalesoMilas mark: the left eye is the mark, the right eye is the same mark mirrored. No background. -->
-  <g fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-    <g transform="translate(32.8 64) scale(1.6) translate(-22 -22)">
-      <circle cx="22" cy="22" r="17"/>
-      <path d="M5 22H39L13.5 7.28Z"/>
-      <path d="M11.75 10.31 14.78 12.06 16.53 9.03"/>
-      <path d="M10 22A12 12 0 0 0 34 22"/>
-      <path d="M15 22A7 7 0 0 0 29 22"/>
+  <!-- A pair of eyes made from the ThalesoMilas mark: the left eye is the mark, the right eye is the same mark mirrored.
+       Colours from the SelDia icon: pastel yellow lid, pastel blue iris, dark ink lines. No background and no box. -->
+  <g stroke="#2b2b2b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(36 64) scale(1.35) translate(-22 -22)">
+      <path d="M5 22H39L13.5 7.28Z" fill="#f2d9a0"/>
+      <path d="M15 22A7 7 0 0 0 29 22Z" fill="#9dbad6" stroke="none"/>
+      <circle cx="22" cy="22" r="17" fill="none"/>
+      <path d="M11.75 10.31 14.78 12.06 16.53 9.03" fill="none"/>
+      <path d="M10 22A12 12 0 0 0 34 22" fill="none"/>
+      <path d="M15 22A7 7 0 0 0 29 22" fill="none"/>
     </g>
-    <g transform="translate(95.2 64) scale(-1.6 1.6) translate(-22 -22)">
-      <circle cx="22" cy="22" r="17"/>
-      <path d="M5 22H39L13.5 7.28Z"/>
-      <path d="M11.75 10.31 14.78 12.06 16.53 9.03"/>
-      <path d="M10 22A12 12 0 0 0 34 22"/>
-      <path d="M15 22A7 7 0 0 0 29 22"/>
+    <g transform="translate(92 64) scale(-1.35 1.35) translate(-22 -22)">
+      <path d="M5 22H39L13.5 7.28Z" fill="#f2d9a0"/>
+      <path d="M15 22A7 7 0 0 0 29 22Z" fill="#9dbad6" stroke="none"/>
+      <circle cx="22" cy="22" r="17" fill="none"/>
+      <path d="M11.75 10.31 14.78 12.06 16.53 9.03" fill="none"/>
+      <path d="M10 22A12 12 0 0 0 34 22" fill="none"/>
+      <path d="M15 22A7 7 0 0 0 29 22" fill="none"/>
     </g>
   </g>
   <!-- Pupils: the centre dot of each mark. -->
-  <circle cx="32.8" cy="64" r="2.6" fill="#ffffff"/>
-  <circle cx="95.2" cy="64" r="2.6" fill="#ffffff"/>
+  <circle cx="36" cy="64" r="2.4" fill="#2b2b2b"/>
+  <circle cx="92" cy="64" r="2.4" fill="#2b2b2b"/>
 </svg>
