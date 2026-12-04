@@ -14,7 +14,7 @@ export interface TempRepo {
   cleanup(): void;
 }
 
-export function makeRepo(prefix = 'prwalker-test-'): TempRepo {
+export function makeRepo(prefix = 'scriptedreview-test-'): TempRepo {
   const root = mkdtempSync(join(tmpdir(), prefix));
   const git = (...args: string[]): string =>
     execFileSync('git', args, {
@@ -25,7 +25,7 @@ export function makeRepo(prefix = 'prwalker-test-'): TempRepo {
     }).replace(/\r?\n$/, '');
 
   git('init', '-b', 'main');
-  git('config', 'user.name', 'PRWalker Test');
+  git('config', 'user.name', 'ScriptedReview Test');
   git('config', 'user.email', 'test@example.invalid');
   git('config', 'commit.gpgsign', 'false');
 
@@ -65,7 +65,7 @@ function numbered(prefix: string, n: number): string {
  * The repo is left checked out on 'main'.
  */
 export function makeFixtureRepo(): TempRepo & { initialSha: string; featureSha: string; mainTipSha: string } {
-  const r = makeRepo('prwalker-fixture-');
+  const r = makeRepo('scriptedreview-fixture-');
   r.write('src/a.ts', numbered('a', 10));
   r.write('src/old.ts', numbered('old', 12));
   r.write('src/gone.ts', 'gone 1\ngone 2\n');

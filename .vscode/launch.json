@@ -2,12 +2,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run PRWalker",
+      "name": "Run ScriptedReview",
       "type": "extensionHost",
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js"],
-      "preLaunchTask": "prwalker: build"
+      "preLaunchTask": "scriptedreview: build"
     }
   ]
 }

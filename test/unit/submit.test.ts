@@ -199,7 +199,7 @@ describe('buildReviewPayload', () => {
   it('writes the summary paragraph and the design change', () => {
     const p = buildReviewPayload(fixture(), { event: 'REQUEST_CHANGES', lineInDiff });
     expect(p.event).toBe('REQUEST_CHANGES');
-    expect(p.body.startsWith('PRWalker review of Cache layer: 5 findings, 3 notes.')).toBe(true);
+    expect(p.body.startsWith('ScriptedReview review of Cache layer: 5 findings, 3 notes.')).toBe(true);
     expect(p.body).toContain('Design change: Adds a TTL cache.');
   });
 

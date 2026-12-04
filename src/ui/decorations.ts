@@ -7,8 +7,8 @@ export function countBadge(n: number): string {
 }
 
 /**
- * A FileDecorationProvider for the tree rows of one custom scheme (`prwalker-item:` for the Reviews list,
- * `prwalker-row:` for the Review view). Views call `set` with the decorations of all their rows.
+ * A FileDecorationProvider for the tree rows of one custom scheme (`scriptedreview-item:` for the Reviews list,
+ * `scriptedreview-row:` for the Review view). Views call `set` with the decorations of all their rows.
  */
 export class RowDecorations implements vscode.FileDecorationProvider, vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();

@@ -69,7 +69,7 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
   async function localBranches(): Promise<FindItem[]> {
     try {
       const git = await deps.getGit();
-      const remote = vscode.workspace.getConfiguration('prwalker').get<string>('defaultRemote', 'origin') || 'origin';
+      const remote = vscode.workspace.getConfiguration('scriptedreview').get<string>('defaultRemote', 'origin') || 'origin';
       let base = await defaultBranch(git, remote);
       if (!base) for (const c of ['main', 'master']) if (await revParse(git, c)) { base = c; break; }
       if (!base) return [];
@@ -159,7 +159,7 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
         };
         run().then(finish, (e) => {
           deps.log.error(`find failed: ${e instanceof Error ? e.message : String(e)}`);
-          void vscode.window.showErrorMessage(`PRWalker: ${e instanceof Error ? e.message : String(e)}`);
+          void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
           finish(false);
         });
       });
@@ -168,7 +168,7 @@ export function registerFind(deps: ExtensionDeps, parts: { connection: GitHubCon
     });
   }
 
-  deps.context.subscriptions.push(vscode.commands.registerCommand('prwalker.find', async () => {
+  deps.context.subscriptions.push(vscode.commands.registerCommand('scriptedreview.find', async () => {
     try { return await find(); } catch (e) {
       deps.log.error(`find failed: ${e instanceof Error ? e.message : String(e)}`);
       return false;

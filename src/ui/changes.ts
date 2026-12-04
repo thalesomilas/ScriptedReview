@@ -91,7 +91,7 @@ export class ChangesView implements vscode.Disposable {
         this.schedule();
       }),
       vscode.window.onDidChangeVisibleTextEditors(() => void this.decorateAll()),
-      vscode.commands.registerCommand('prwalker.openChangedFile', (file?: string) => this.open(file)),
+      vscode.commands.registerCommand('scriptedreview.openChangedFile', (file?: string) => this.open(file)),
     );
     void this.decorateAll();
   }

@@ -13,7 +13,7 @@ export async function openChat(deps: ExtensionDeps, query: string): Promise<void
     return;
   } catch (e) { deps.log.debug(`chat.open with string failed: ${String(e)}`); }
   await vscode.env.clipboard.writeText(query);
-  void vscode.window.showInformationMessage('PRWalker: could not open Copilot Chat. The prompt was copied to the clipboard; paste it into agent mode.');
+  void vscode.window.showInformationMessage('ScriptedReview: could not open Copilot Chat. The prompt was copied to the clipboard; paste it into agent mode.');
 }
 
 /** DD-29: asking is the only thing that calls Copilot. With no agent waiting, the chat opens with the continue prompt. */

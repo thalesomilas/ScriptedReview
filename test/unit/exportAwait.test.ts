@@ -46,7 +46,7 @@ describe('formatAwait note and check lines', () => {
     s.addNote({ file: 'a.ts', line: 12 }, 'why this?');
     const text = formatAwait(await s.awaitHuman(0), s.tour);
     expect(text).toContain('- note n1 on a.ts:12: "why this?"');
-    expect(text).toMatch(/next: answer with prwalker_reply on the note id/);
+    expect(text).toMatch(/next: answer with scriptedreview_reply on the note id/);
   });
 
   it('shows check summary and compact item lines', async () => {
@@ -62,6 +62,6 @@ describe('formatAwait note and check lines', () => {
     expect(text).toContain('  s1 rejected (nit)');
     expect(text).toContain(`  s2 modified: "${'y'.repeat(120)}…"`);
     expect(text).toContain('  s3 skipped');
-    expect(text).toMatch(/next: answer each check item with prwalker_reply on its id, agreeing or explaining why not; you may update the scenario with prwalker_editTour/);
+    expect(text).toMatch(/next: answer each check item with scriptedreview_reply on its id, agreeing or explaining why not; you may update the scenario with scriptedreview_editTour/);
   });
 });

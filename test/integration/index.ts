@@ -10,14 +10,14 @@ interface Case {
   fn: () => Promise<void>;
 }
 
-const EXT_ID = 'prwalker.prwalker';
+const EXT_ID = 'thalesomilas.scriptedreview';
 const TOOLS = [
-  'prwalker_loadPR',
-  'prwalker_getDiff',
-  'prwalker_startTour',
-  'prwalker_editTour',
-  'prwalker_reply',
-  'prwalker_awaitHuman',
+  'scriptedreview_loadPR',
+  'scriptedreview_getDiff',
+  'scriptedreview_startTour',
+  'scriptedreview_editTour',
+  'scriptedreview_reply',
+  'scriptedreview_awaitHuman',
 ];
 
 function textOf(result: vscode.LanguageModelToolResult): string {
@@ -144,7 +144,7 @@ const cases: Case[] = [
     },
   },
   {
-    name: 'all six prwalker_* language model tools are registered',
+    name: 'all six scriptedreview_* language model tools are registered',
     fn: async () => {
       const names = new Set(vscode.lm.tools.map((t) => t.name));
       for (const t of TOOLS) assert.ok(names.has(t), `tool ${t} not registered`);
@@ -158,9 +158,9 @@ const cases: Case[] = [
     },
   },
   {
-    name: 'prwalker_loadPR lists the changed files of the fixture',
+    name: 'scriptedreview_loadPR lists the changed files of the fixture',
     fn: async () => {
-      const text = await invoke('prwalker_loadPR', { head: 'feature', base: 'main' });
+      const text = await invoke('scriptedreview_loadPR', { head: 'feature', base: 'main' });
       assert.match(text, /src\/a\.ts/);
       assert.match(text, /src\/added\.ts/);
       assert.doesNotMatch(text, /^ERROR/m);
@@ -183,64 +183,64 @@ const cases: Case[] = [
     fn: async () => {
       const all = new Set(await vscode.commands.getCommands(true));
       for (const c of [
-        'prwalker.finish', 'prwalker.closeReview', 'prwalker.replayReview', 'prwalker.deleteReview', 'prwalker.addNote',
-        'prwalker.find', 'prwalker.openPullRequest', 'prwalker.walkWithCopilot', 'prwalker.changesSince', 'prwalker.reviewPR',
-        'prwalker.connectGitHub', 'prwalker.disconnectGitHub', 'prwalker.refreshReviews', 'prwalker.submitReview',
-        'prwalker.postReply', 'prwalker.resolveThread', 'prwalker.unresolveThread', 'prwalker.draftReply', 'prwalker.markAllRead',
-        'prwalker.cleanArchive', 'prwalker.openAbout', 'prwalker.openThread', 'prwalker.openOnGitHub',
+        'scriptedreview.finish', 'scriptedreview.closeReview', 'scriptedreview.replayReview', 'scriptedreview.deleteReview', 'scriptedreview.addNote',
+        'scriptedreview.find', 'scriptedreview.openPullRequest', 'scriptedreview.walkWithCopilot', 'scriptedreview.changesSince', 'scriptedreview.reviewPR',
+        'scriptedreview.connectGitHub', 'scriptedreview.disconnectGitHub', 'scriptedreview.refreshReviews', 'scriptedreview.submitReview',
+        'scriptedreview.postReply', 'scriptedreview.resolveThread', 'scriptedreview.unresolveThread', 'scriptedreview.draftReply', 'scriptedreview.markAllRead',
+        'scriptedreview.cleanArchive', 'scriptedreview.openAbout', 'scriptedreview.openThread', 'scriptedreview.openOnGitHub',
       ]) {
         assert.ok(all.has(c), `command ${c} not registered`);
       }
-      for (const c of ['prwalker.endTour', 'prwalker.exportReview', 'prwalker.exportRecord', 'prwalker.submitReply', 'prwalker.openReview', 'prwalker.searchReviews']) {
+      for (const c of ['scriptedreview.endTour', 'scriptedreview.exportReview', 'scriptedreview.exportRecord', 'scriptedreview.submitReply', 'scriptedreview.openReview', 'scriptedreview.searchReviews']) {
         assert.ok(!all.has(c), `command ${c} should be gone`);
       }
     },
   },
   {
-    name: 'prwalker_startTour accepts a valid tour, and prwalker.next opens a prwalker-git editor',
+    name: 'scriptedreview_startTour accepts a valid tour, and scriptedreview.next opens a scriptedreview-git editor',
     fn: async () => {
-      const text = await invoke('prwalker_startTour', VALID_TOUR);
+      const text = await invoke('scriptedreview_startTour', VALID_TOUR);
       assert.doesNotMatch(text, /ERROR/);
       assert.match(text, /\bok\b/i);
       const api = extension!.exports as { session: { tour?: { steps: unknown[] } } };
       assert.ok(api.session.tour, 'no tour in session');
       assert.strictEqual(api.session.tour!.steps.length, 2);
 
-      await vscode.commands.executeCommand('prwalker.next');
+      await vscode.commands.executeCommand('scriptedreview.next');
       await waitFor(() =>
-        vscode.window.visibleTextEditors.some((e) => e.document.uri.scheme === 'prwalker-git'),
+        vscode.window.visibleTextEditors.some((e) => e.document.uri.scheme === 'scriptedreview-git'),
       );
     },
   },
   {
-    name: 'prwalker_startTour rejects an invalid tour with ERROR',
+    name: 'scriptedreview_startTour rejects an invalid tour with ERROR',
     fn: async () => {
-      const text = await invoke('prwalker_startTour', INVALID_TOUR);
+      const text = await invoke('scriptedreview_startTour', INVALID_TOUR);
       assert.match(text, /ERROR/);
     },
   },
   {
-    name: 'prwalker.accept then prwalker_awaitHuman{waitSeconds:0} reports the verdict',
+    name: 'scriptedreview.accept then scriptedreview_awaitHuman{waitSeconds:0} reports the verdict',
     fn: async () => {
-      await vscode.commands.executeCommand('prwalker.accept');
-      const text = await invoke('prwalker_awaitHuman', { waitSeconds: 0 });
+      await vscode.commands.executeCommand('scriptedreview.accept');
+      const text = await invoke('scriptedreview_awaitHuman', { waitSeconds: 0 });
       assert.match(text, /accepted/);
     },
   },
   {
     name: 'agent loop: a long awaitHuman resolves when the human asks, and the reply lands in the thread',
     fn: async () => {
-      assert.doesNotMatch(await invoke('prwalker_startTour', LOOP_TOUR), /ERROR/);
+      assert.doesNotMatch(await invoke('scriptedreview_startTour', LOOP_TOUR), /ERROR/);
       await waitFor(() => !!api().ui?.comments.threadFor('greet'));
-      const waiting = invoke('prwalker_awaitHuman', { waitSeconds: 25 });
+      const waiting = invoke('scriptedreview_awaitHuman', { waitSeconds: 25 });
       await waitFor(() => api().session.agentWaiting);
       api().session.ask('greet', 'Who depends on this text?');
       const text = await waiting;
       assert.match(text, /event: events/);
       assert.match(text, /- question on greet.*Who depends on this text\?/);
-      assert.match(text, /next: answer each question with prwalker_reply/);
+      assert.match(text, /next: answer each question with scriptedreview_reply/);
 
-      assert.doesNotMatch(await invoke('prwalker_reply', { stepId: 'greet', body: 'Only `src/main.ts:4` prints it.' }), /ERROR/);
+      assert.doesNotMatch(await invoke('scriptedreview_reply', { stepId: 'greet', body: 'Only `src/main.ts:4` prints it.' }), /ERROR/);
       const thread = api().ui!.comments.threadFor('greet')!;
       await waitFor(() => thread.comments.length === 3); // finding + question + reply
       assert.strictEqual(thread.comments[2].author.name, 'Copilot');
@@ -250,16 +250,16 @@ const cases: Case[] = [
   {
     name: 'agent loop: verdicts and an answer complete a section; withdrawing the rest finishes the tour',
     fn: async () => {
-      const waiting = invoke('prwalker_awaitHuman', { waitSeconds: 25 });
+      const waiting = invoke('scriptedreview_awaitHuman', { waitSeconds: 25 });
       await waitFor(() => api().session.agentWaiting);
-      await vscode.commands.executeCommand('prwalker.accept', 'greet');
+      await vscode.commands.executeCommand('scriptedreview.accept', 'greet');
       api().session.answer('ask', 'no');
       const text = await waiting;
       assert.match(text, /sectionDone/);
       assert.match(text, /greet accepted/);
 
-      assert.doesNotMatch(await invoke('prwalker_editTour', { ops: [{ op: 'withdraw', id: 'flag', reason: 'covered by the answer' }] }), /ERROR/);
-      const done = await invoke('prwalker_awaitHuman', { waitSeconds: 5 });
+      assert.doesNotMatch(await invoke('scriptedreview_editTour', { ops: [{ op: 'withdraw', id: 'flag', reason: 'covered by the answer' }] }), /ERROR/);
+      const done = await invoke('scriptedreview_awaitHuman', { waitSeconds: 5 });
       assert.match(done, /tourDone/);
       assert.match(done, /next: tour finished/);
       assert.strictEqual(stepOf('flag').verdict, 'withdrawn');
@@ -269,38 +269,38 @@ const cases: Case[] = [
     name: 'cancelling a chat request ends the wait; later questions wait for the next call',
     fn: async () => {
       const cts = new vscode.CancellationTokenSource();
-      const pending = vscode.lm.invokeTool('prwalker_awaitHuman', { input: { waitSeconds: 25 }, toolInvocationToken: undefined }, cts.token);
+      const pending = vscode.lm.invokeTool('scriptedreview_awaitHuman', { input: { waitSeconds: 25 }, toolInvocationToken: undefined }, cts.token);
       await waitFor(() => api().session.agentWaiting);
       cts.cancel();
       const outcome = await pending.then((r) => textOf(r), (e: unknown) => `rejected: ${String(e)}`);
       assert.match(outcome, /event: cancelled|rejected: .*Cancel/i);
       await waitFor(() => !api().session.agentWaiting);
       api().session.ask('greet', 'One more thing?');
-      assert.match(await invoke('prwalker_awaitHuman', { waitSeconds: 0 }), /question on greet.*One more thing\?/);
+      assert.match(await invoke('scriptedreview_awaitHuman', { waitSeconds: 0 }), /question on greet.*One more thing\?/);
     },
   },
   {
     name: 'edit finding: in-place multi-line edit is saved',
     fn: async () => {
       const c = api().ui!.comments;
-      await vscode.commands.executeCommand('prwalker.modify', 'greet');
+      await vscode.commands.executeCommand('scriptedreview.modify', 'greet');
       const thread = c.threadFor('greet')!;
       await waitFor(() => thread.comments[0].mode === vscode.CommentMode.Editing);
       assert.strictEqual(thread.comments[0].contextValue, 'editing');
       const comment = thread.comments[0];
       comment.body = 'First line of my wording.\nSecond line.'; // what VS Code does with the edited text
-      await vscode.commands.executeCommand('prwalker.saveEdit', comment);
+      await vscode.commands.executeCommand('scriptedreview.saveEdit', comment);
       assert.strictEqual(stepOf('greet').editedBody, 'First line of my wording.\nSecond line.');
       await waitFor(() => thread.comments[0].mode === vscode.CommentMode.Preview);
     },
   },
   {
-    name: 'prwalker.addNote creates a note thread and the agent loop sees a note event',
+    name: 'scriptedreview.addNote creates a note thread and the agent loop sees a note event',
     fn: async () => {
-      assert.doesNotMatch(await invoke('prwalker_startTour', LOOP_TOUR), /ERROR/);
-      const waiting = invoke('prwalker_awaitHuman', { waitSeconds: 25 });
+      assert.doesNotMatch(await invoke('scriptedreview_startTour', LOOP_TOUR), /ERROR/);
+      const waiting = invoke('scriptedreview_awaitHuman', { waitSeconds: 25 });
       await waitFor(() => api().session.agentWaiting);
-      await vscode.commands.executeCommand('prwalker.addNote', { file: 'src/a.ts', line: 2, side: 'head', body: 'Why not keep the old text?' });
+      await vscode.commands.executeCommand('scriptedreview.addNote', { file: 'src/a.ts', line: 2, side: 'head', body: 'Why not keep the old text?' });
       const text = await waiting;
       assert.match(text, /note/);
       assert.match(text, /Why not keep the old text?/);
@@ -327,19 +327,19 @@ const cases: Case[] = [
     },
   },
   {
-    name: 'prwalker.modify with a text argument gives verdict modified',
+    name: 'scriptedreview.modify with a text argument gives verdict modified',
     fn: async () => {
-      await vscode.commands.executeCommand('prwalker.modify', 'greet', 'My own wording of the finding.');
+      await vscode.commands.executeCommand('scriptedreview.modify', 'greet', 'My own wording of the finding.');
       assert.strictEqual(stepOf('greet').verdict, 'modified');
       assert.strictEqual(stepOf('greet').editedBody, 'My own wording of the finding.');
     },
   },
   {
-    name: 'prwalker.check queues a check event that includes the modified step',
+    name: 'scriptedreview.check queues a check event that includes the modified step',
     fn: async () => {
-      const waiting = invoke('prwalker_awaitHuman', { waitSeconds: 25 });
+      const waiting = invoke('scriptedreview_awaitHuman', { waitSeconds: 25 });
       await waitFor(() => api().session.agentWaiting);
-      await vscode.commands.executeCommand('prwalker.check');
+      await vscode.commands.executeCommand('scriptedreview.check');
       const text = await waiting;
       assert.match(text, /check/);
       assert.match(text, /greet/);
@@ -374,7 +374,7 @@ const cases: Case[] = [
     fn: async () => {
       const all = new Set(await vscode.commands.getCommands(true));
       for (const c of ['runAnalysis', 'importSarif', 'clearAnalysis', 'acceptAllFindings', 'rejectAllFindings', 'openFinding', 'openRuleDocs', 'resetAnalysisConsent']) {
-        assert.ok(all.has('prwalker.' + c), 'missing command prwalker.' + c);
+        assert.ok(all.has('scriptedreview.' + c), 'missing command scriptedreview.' + c);
       }
       assert.ok(api().ui!.findings, 'the analysis controller is exported');
       const rowsBefore = api().ui!.review.getChildren().map((n) => n.type);
@@ -392,7 +392,7 @@ const cases: Case[] = [
       await waitFor(() => !!api().ui!.findings.threadFor(id));
       const group = api().ui!.review.getChildren({ type: 'analysis' });
       assert.ok(group.some((n) => n.type === 'tool'), 'the group lists the tool');
-      await vscode.commands.executeCommand('prwalker.accept', id);
+      await vscode.commands.executeCommand('scriptedreview.accept', id);
       assert.strictEqual(api().session.findings[0].verdict, 'accepted');
       api().session.clearAnalysis();
       await waitFor(() => api().ui!.findings.count() === 0);
@@ -401,9 +401,9 @@ const cases: Case[] = [
   {
     name: 'finishing a complete tour asks nothing (no modal) and closes the walkthrough',
     fn: async () => {
-      assert.doesNotMatch(await invoke('prwalker_startTour', VALID_TOUR), /ERROR/);
-      await vscode.commands.executeCommand('prwalker.openStep', 'overview');
-      await vscode.commands.executeCommand('prwalker.accept', 's1');
+      assert.doesNotMatch(await invoke('scriptedreview_startTour', VALID_TOUR), /ERROR/);
+      await vscode.commands.executeCommand('scriptedreview.openStep', 'overview');
+      await vscode.commands.executeCommand('scriptedreview.accept', 's1');
       await waitFor(() => api().session.complete);
       const modals: string[] = [];
       const win = vscode.window as unknown as Record<string, unknown>;
@@ -415,7 +415,7 @@ const cases: Case[] = [
       let stubbed = true;
       try { win.showInformationMessage = spy(origInfo); win.showWarningMessage = spy(origWarn); } catch { stubbed = false; }
       try {
-        await vscode.commands.executeCommand('prwalker.finish');
+        await vscode.commands.executeCommand('scriptedreview.finish');
         await waitFor(() => !api().session.tour);
       } finally {
         if (stubbed) { win.showInformationMessage = origInfo; win.showWarningMessage = origWarn; }

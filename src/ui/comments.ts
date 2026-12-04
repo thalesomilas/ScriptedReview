@@ -7,7 +7,7 @@ import { parseGitUri } from './uris';
 
 function md(value: string): vscode.MarkdownString {
   const m = new vscode.MarkdownString(value, true);
-  m.isTrusted = { enabledCommands: [...ACTION_COMMANDS, 'prwalker.openLocation'] };
+  m.isTrusted = { enabledCommands: [...ACTION_COMMANDS, 'scriptedreview.openLocation'] };
   m.supportThemeIcons = true;
   return m;
 }
@@ -31,12 +31,12 @@ export function anchorOfRange(pr: PrInfo | undefined, uri: vscode.Uri, range: vs
 }
 
 /**
- * Two comment controllers (DD-26): `prwalker` holds the step threads (its reply box asks Copilot) and
- * `prwalker-notes` holds the reviewer's own comments and drafts (its reply box writes a comment).
+ * Two comment controllers (DD-26): `scriptedreview` holds the step threads (its reply box asks Copilot) and
+ * `scriptedreview-notes` holds the reviewer's own comments and drafts (its reply box writes a comment).
  */
 export class StepComments implements vscode.Disposable {
-  private readonly controller = vscode.comments.createCommentController('prwalker', 'PRWalker');
-  private readonly notes = vscode.comments.createCommentController('prwalker-notes', 'PRWalker comments');
+  private readonly controller = vscode.comments.createCommentController('scriptedreview', 'ScriptedReview');
+  private readonly notes = vscode.comments.createCommentController('scriptedreview-notes', 'ScriptedReview comments');
   private readonly threads = new Map<string, vscode.CommentThread>();
   private readonly byThread = new WeakMap<vscode.CommentThread, string>();
   private readonly byComment = new WeakMap<vscode.Comment, string>();
@@ -196,14 +196,14 @@ export class StepComments implements vscode.Disposable {
     const withBar = (text: string) => md(bar ? `${text}${posted}\n\n---\n\n${bar}` : `${text}${posted}`);
     const first: vscode.Comment = editing
       ? {
-        author: { name: 'Copilot · PRWalker' },
+        author: { name: 'Copilot · ScriptedReview' },
         body: step.editedBody ?? step.body, // plain string: the edit box shows raw markdown
         mode: vscode.CommentMode.Editing,
         contextValue: 'editing',
         label: 'editing finding',
       }
       : {
-        author: { name: modified ? 'You' : 'Copilot · PRWalker' },
+        author: { name: modified ? 'You' : 'Copilot · ScriptedReview' },
         body: withBar(modified ? sanitizeMarkdown(step.editedBody!) : stepMarkdown(step, tour)),
         mode: vscode.CommentMode.Preview,
         contextValue: `finding-${step.kind}`,

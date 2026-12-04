@@ -1,4 +1,4 @@
-// Shared contracts for PRWalker. Owned by the lead; change only by agreement.
+// Shared contracts for ScriptedReview. Owned by the lead; change only by agreement.
 // MUST NOT import 'vscode' — src/core is pure and unit-tested.
 
 export type Side = 'base' | 'head';
@@ -23,7 +23,7 @@ export interface PrSpec {
   number?: number;         // PR/MR number when applicable
   remote?: string;         // remote name used for fetching
   baseRef?: string;        // user-given or resolved base ref
-  headRef?: string;        // user-given head ref (git mode) or fetched ref (refs/prwalker/...)
+  headRef?: string;        // user-given head ref (git mode) or fetched ref (refs/scriptedreview/...)
   url?: string;            // original URL if given
 }
 
@@ -533,7 +533,7 @@ export interface AnalyzerSpec {
   markers?: string[];
   /** Executes code from the repository (config as code, build scripts): named in the consent (DD-48). */
   runsRepoCode?: boolean;
-  /** Needs prwalker.analysis.paths.<name> to be set (e.g. checkstyle's jar). */
+  /** Needs scriptedreview.analysis.paths.<name> to be set (e.g. checkstyle's jar). */
   needsPath?: boolean;
 }
 
@@ -703,7 +703,7 @@ export interface PlacedThread {
   postedFrom?: string;            // step or note id this thread was posted from (DD-38)
 }
 
-/** Git access (implemented by core/git.ts `Git` class, Dev 1). All methods are read-only except fetch into refs/prwalker/*. */
+/** Git access (implemented by core/git.ts `Git` class, Dev 1). All methods are read-only except fetch into refs/scriptedreview/*. */
 export interface IGit {
   readonly repoRoot: string;
   /** File content at sha, or undefined if the path does not exist there. Binary-safe enough for display (utf8). */
@@ -714,7 +714,7 @@ export interface IGit {
   run(args: string[]): Promise<string>;
 }
 
-/** Input of prwalker_loadPR (also used by the "Review a PR…" command). */
+/** Input of scriptedreview_loadPR (also used by the "Review a PR…" command). */
 export interface LoadPrInput {
   pr?: string;
   head?: string;

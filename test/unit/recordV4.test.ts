@@ -15,7 +15,7 @@ import { fakePr, issue, section, tourInput } from './helpers/fixtures';
 
 const NOW = new Date('2026-11-22T10:00:00.000Z');
 const A = { file: 'a.ts', line: 3 };
-const ghPr = () => fakePr({ id: 'github#42', title: 'Fix token refresh', headSha: 'a'.repeat(40), spec: { host: 'github', number: 42, headRef: 'refs/prwalker/pr/42' }, link: { server: 'https://github.com', owner: 'acme', repo: 'widgets', number: 42 } });
+const ghPr = () => fakePr({ id: 'github#42', title: 'Fix token refresh', headSha: 'a'.repeat(40), spec: { host: 'github', number: 42, headRef: 'refs/scriptedreview/pr/42' }, link: { server: 'https://github.com', owner: 'acme', repo: 'widgets', number: 42 } });
 
 function noWalk(): Session {
   const s = new Session({ now: () => NOW });
@@ -175,7 +175,7 @@ describe('formatAwait thread events and PR summary threads', () => {
     expect(text).toContain('  alice: Fixed in 3c4d');
     const next = text.split('\n').find((l) => l.startsWith('next:'))!;
     expect(next).toContain('read the code at the PR head');
-    expect(next).toContain('prwalker_reply');
+    expect(next).toContain('scriptedreview_reply');
     expect(next).toContain('draft');
   });
 
@@ -197,7 +197,7 @@ describe('formatAwait thread events and PR summary threads', () => {
     expect(text).toContain('w29…');
     expect(text).not.toContain('w30');
     expect(text).toContain('- … 3 more');
-    expect(text.indexOf('threads (')).toBeLessThan(text.indexOf('next: prwalker_getDiff'));
+    expect(text.indexOf('threads (')).toBeLessThan(text.indexOf('next: scriptedreview_getDiff'));
     expect(formatPrSummary(pr, 300, { threads: [] })).not.toContain('threads (');
   });
 });
@@ -235,7 +235,7 @@ describe('submit payload (v4)', () => {
       { id: 'n2', path: 'b.ts', line: 6, side: 'RIGHT', body: 'Range note' },
     ]);
     expect(p.items.map((i) => i.body)).toEqual(p.comments.map((c) => c.body));
-    expect(p.body).toContain('PRWalker review of Fix token refresh: 0 findings, 2 notes.');
+    expect(p.body).toContain('ScriptedReview review of Fix token refresh: 0 findings, 2 notes.');
     expect(JSON.stringify(p.comments)).not.toContain('"id"');
   });
 

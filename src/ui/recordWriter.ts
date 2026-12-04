@@ -12,11 +12,11 @@ export function recordDirOf(context: vscode.ExtensionContext): string {
 }
 
 /**
- * The `prwalker.reviewFolder` setting. An absolute path, a drive/colon, or a path with empty, "." or ".."
+ * The `scriptedreview.reviewFolder` setting. An absolute path, a drive/colon, or a path with empty, "." or ".."
  * segments falls back to ".pr".
  */
 export function reviewFolder(): string {
-  const v = (vscode.workspace.getConfiguration('prwalker').get<string>('reviewFolder', '.pr') ?? '').trim();
+  const v = (vscode.workspace.getConfiguration('scriptedreview').get<string>('reviewFolder', '.pr') ?? '').trim();
   if (!v || v.includes(':') || path.isAbsolute(v) || /^[\/]/.test(v)) return '.pr';
   const segments = v.split(/[\/]/);
   if (segments.some((s, i) => s === '' ? i !== segments.length - 1 : s === '.' || s === '..')) return '.pr';
@@ -72,7 +72,7 @@ export class RecordWriter implements vscode.Disposable {
       void this.saveNow().then((ok) => {
         if (!ok && !this.errorShown) {
           this.errorShown = true;
-          void vscode.window.showErrorMessage(`PRWalker could not save the review: ${this.lastError ?? 'unknown error'}`);
+          void vscode.window.showErrorMessage(`ScriptedReview could not save the review: ${this.lastError ?? 'unknown error'}`);
         }
       });
     }, 500);

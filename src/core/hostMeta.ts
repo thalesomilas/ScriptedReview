@@ -27,7 +27,7 @@ export async function fetchGitHubMeta(
   fetchImpl: FetchLike,
   args: { projectPath: string; number: number; token?: string; apiUrl?: string },
 ): Promise<HostMeta | undefined> {
-  const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'prwalker' };
+  const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'scriptedreview' };
   if (args.token) headers.Authorization = `Bearer ${args.token}`;
   const api = args.apiUrl ?? 'https://api.github.com';
   const d = await getJson(fetchImpl, `${api}/repos/${args.projectPath}/pulls/${args.number}`, headers);

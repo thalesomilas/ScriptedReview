@@ -10,8 +10,8 @@ describe('playbookPrompt (FR-52, DD-11)', () => {
     expect(prompt).toMatch(/quick/);
   });
 
-  it('tells the agent to call prwalker_awaitHuman', () => {
-    expect(prompt).toMatch(/prwalker_?awaitHuman/i);
+  it('tells the agent to call scriptedreview_awaitHuman', () => {
+    expect(prompt).toMatch(/scriptedreview_?awaitHuman/i);
   });
 
   it('is under 350 words', () => {
@@ -25,7 +25,7 @@ describe('playbookPrompt (FR-52, DD-11)', () => {
 });
 
 describe('playbookPrompt limits (3.1)', () => {
-  const DEFAULT_QUICK = 'Review #42 with PRWalker as a scenario: sections are acts, steps are scenes. Mode quick: issues and questions only, at most 10 steps.';
+  const DEFAULT_QUICK = 'Review #42 with ScriptedReview as a scenario: sections are acts, steps are scenes. Mode quick: issues and questions only, at most 10 steps.';
 
   it('states the default caps, as before', () => {
     const p = playbookPrompt({ target: '#42', mode: 'quick' });

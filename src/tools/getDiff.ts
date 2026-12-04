@@ -9,7 +9,7 @@ export const handler: Handler = (deps, input) =>
     if (!pr) return NO_PR;
     const r = isRec(input) ? input : {};
     if (typeof r.file !== 'string' || !r.file) {
-      return toolError("'file' is required.", 'pass a path from the prwalker_loadPR file list.');
+      return toolError("'file' is required.", 'pass a path from the scriptedreview_loadPR file list.');
     }
     const fallback = cfg().get<number>('diffContextLines', 3);
     const ctx = typeof r.context === 'number' && Number.isFinite(r.context) ? r.context : fallback;

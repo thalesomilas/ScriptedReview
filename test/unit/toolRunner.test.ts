@@ -102,7 +102,7 @@ describe('resolveTool', () => {
     expect(onlyCmd.reason).toMatch(/never run/);
   });
   it('reports not found', () => {
-    expect(resolveTool(ruff, ctx({})).reason).toBe('ruff: not found — install it or set prwalker.analysis.paths');
+    expect(resolveTool(ruff, ctx({})).reason).toBe('ruff: not found — install it or set scriptedreview.analysis.paths');
   });
   it('prefers the setting: jar, js, pmd folder, plain file', () => {
     const files = { '/p/c.jar': '', '/usr/bin/java': '', '/p/x.js': '', '/p/pmd/lib': null, '/p/pmd': null, '/p/ruff': '' };

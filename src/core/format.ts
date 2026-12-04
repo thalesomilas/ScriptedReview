@@ -66,7 +66,7 @@ function analysisLine(findings: readonly Finding[]): string {
   const sorted = [...per].sort((a, b) => b[1] - a[1]);
   const shown = sorted.slice(0, ANALYSIS_TOOLS_SHOWN).map(([t, n]) => `${t.slice(0, 20)} ${n}`);
   if (sorted.length > ANALYSIS_TOOLS_SHOWN) shown.push(`+${sorted.length - ANALYSIS_TOOLS_SHOWN} more`);
-  return `analysis: ${live.length} finding${live.length === 1 ? '' : 's'} on changed lines (${shown.join(', ')}); prwalker_getDiff lists them per file. The reviewer judges them separately: do not repeat them as issues.`;
+  return `analysis: ${live.length} finding${live.length === 1 ? '' : 's'} on changed lines (${shown.join(', ')}); scriptedreview_getDiff lists them per file. The reviewer judges them separately: do not repeat them as issues.`;
 }
 
 /** DD-51: "analysis:" and one line per finding of the file, at most 30, messages cut to 120 characters. */
@@ -112,7 +112,7 @@ export function formatPrSummary(pr: PrInfo, maxFiles = 300, opts: PrSummaryOptio
   if (pr.files.length > maxFiles) out.push(`… ${pr.files.length - maxFiles} more files not listed`);
   const threads = opts.threads ?? [];
   if (threads.length > 0) {
-    out.push(`threads (${threads.length}, the reviewer's unresolved threads from the earlier review; check each against the new code, then suggest Resolve or a reply draft with prwalker_reply on its id):`);
+    out.push(`threads (${threads.length}, the reviewer's unresolved threads from the earlier review; check each against the new code, then suggest Resolve or a reply draft with scriptedreview_reply on its id):`);
     for (const t of threads.slice(0, THREADS_SHOWN)) {
       out.push(`- ${t.id} ${t.path}${t.line !== undefined ? `:${t.line}` : ''} — ${excerpt(t.text, THREAD_WORDS)}`);
     }
@@ -120,7 +120,7 @@ export function formatPrSummary(pr: PrInfo, maxFiles = 300, opts: PrSummaryOptio
   }
   const analysis = analysisLine(opts.findings ?? []);
   if (analysis) out.push(analysis);
-  out.push("next: prwalker_getDiff{file} for the files you need (binary files have no diff), then prwalker_startTour.");
+  out.push("next: scriptedreview_getDiff{file} for the files you need (binary files have no diff), then scriptedreview_startTour.");
   return out.join('\n');
 }
 
@@ -151,7 +151,7 @@ export function formatFileDiff(fd: FileDiff, cursor?: string, pageLines = 400, f
   const page = all.slice(start, start + pageLines);
   const end = start + page.length;
   const next = end < all.length ? `L${end}` : undefined;
-  const tail = next ? `\n… more: call prwalker_getDiff again with cursor "${next}" (lines ${end + 1}-${all.length} of ${all.length})` : '';
+  const tail = next ? `\n… more: call scriptedreview_getDiff again with cursor "${next}" (lines ${end + 1}-${all.length} of ${all.length})` : '';
   const trailer = start === 0 && findings ? analysisTrailer(findings) : '';
   return { text: `${head}${start ? ` (continued from line ${start + 1})` : ''}\n${page.join('\n')}${tail}${trailer}`, nextCursor: next };
 }
@@ -242,22 +242,22 @@ export interface AwaitFormatOptions {
 
 function nextAction(r: AwaitResult, opts: AwaitFormatOptions): string {
   const types = new Set(r.events.map((e) => e.type));
-  if (r.event === 'noTour') return 'no tour is running — call prwalker_startTour (after prwalker_loadPR) to begin.';
+  if (r.event === 'noTour') return 'no tour is running — call scriptedreview_startTour (after scriptedreview_loadPR) to begin.';
   if (types.has('cancelled') || r.event === 'cancelled') return 'the human ended the tour (or another wait replaced this one) — stop unless asked to continue.';
   if (types.has('tourDone') && !types.has('thread')) return 'tour finished — summarize the accepted findings in 3-5 lines and stop; do not call more tools.';
   const replies: string[] = [];
-  if (types.has('thread')) replies.push('for each thread, read the code at the PR head with your own tools, then call prwalker_reply{stepId: the thread id (gh:…), body, assessment?}; the reply becomes a draft the reviewer edits and posts, you never post');
-  if (types.has('question')) replies.push('answer each question with prwalker_reply{stepId, body}');
-  if (types.has('note')) replies.push('answer with prwalker_reply on the note id');
-  if (types.has('check')) replies.push('answer each check item with prwalker_reply on its id, agreeing or explaining why not; you may update the scenario with prwalker_editTour');
-  if (replies.length) return `${replies.join('. Also ')}, then call prwalker_awaitHuman again.`;
-  if (types.has('answer')) return 'reconsider steps that depend on the answer (prwalker_editTour), then call prwalker_awaitHuman again.';
-  if (types.has('sectionDone')) return 'adapt remaining steps to the verdicts via prwalker_editTour if warranted, then call prwalker_awaitHuman again.';
+  if (types.has('thread')) replies.push('for each thread, read the code at the PR head with your own tools, then call scriptedreview_reply{stepId: the thread id (gh:…), body, assessment?}; the reply becomes a draft the reviewer edits and posts, you never post');
+  if (types.has('question')) replies.push('answer each question with scriptedreview_reply{stepId, body}');
+  if (types.has('note')) replies.push('answer with scriptedreview_reply on the note id');
+  if (types.has('check')) replies.push('answer each check item with scriptedreview_reply on its id, agreeing or explaining why not; you may update the scenario with scriptedreview_editTour');
+  if (replies.length) return `${replies.join('. Also ')}, then call scriptedreview_awaitHuman again.`;
+  if (types.has('answer')) return 'reconsider steps that depend on the answer (scriptedreview_editTour), then call scriptedreview_awaitHuman again.';
+  if (types.has('sectionDone')) return 'adapt remaining steps to the verdicts via scriptedreview_editTour if warranted, then call scriptedreview_awaitHuman again.';
   const idle = r.progress.idleSeconds ?? 0;
   if (r.event === 'timeout' && opts.maxIdleSeconds && idle >= opts.maxIdleSeconds) {
-    return `the human has been inactive for ${Math.round(idle / 60)} min — stop polling. End your turn with ONE short line: the tour stays open, and "Send to Copilot" in PRWalker (or any chat message) resumes the review.`;
+    return `the human has been inactive for ${Math.round(idle / 60)} min — stop polling. End your turn with ONE short line: the tour stays open, and "Send to Copilot" in ScriptedReview (or any chat message) resumes the review.`;
   }
-  return 'nothing new — call prwalker_awaitHuman again (or finish if the user is done).';
+  return 'nothing new — call scriptedreview_awaitHuman again (or finish if the user is done).';
 }
 
 export function formatAwait(r: AwaitResult, tour?: Tour, opts: AwaitFormatOptions = {}): string {
@@ -295,7 +295,7 @@ function findingMd(s: Step, showPosted = false): string[] {
   return out;
 }
 
-const stripRef = (ref: string): string => ref.replace(/^refs\/(?:heads|prwalker|remotes\/[^/]+)\//, '');
+const stripRef = (ref: string): string => ref.replace(/^refs\/(?:heads|scriptedreview|remotes\/[^/]+)\//, '');
 
 /** Where the PR lives, without any local path: its URL, "PR #n" / "MR !n", or "base..head". */
 function prFact(pr: PrInfo): string {

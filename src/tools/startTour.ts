@@ -16,7 +16,7 @@ export const handler: Handler = (deps, input) =>
     const ids = tour.steps.map((s) => s.id).join(',');
     const warn = res.warnings.length ? `\n${formatValidation(res).split('\n').slice(1).join('\n')}` : '';
     return `OK: tour started with ${tour.steps.length - 1} steps in ${tour.sections.length} sections. ids: ${ids}${warn}\n` +
-      'next: call prwalker_awaitHuman and loop until tourDone.';
+      'next: call scriptedreview_awaitHuman and loop until tourDone.';
   });
 
 export const prepareInvocation: Prepare = (input) => ({

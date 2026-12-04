@@ -12,11 +12,11 @@ export class TourStatusBar implements vscode.Disposable {
 
   constructor(private readonly deps: ExtensionDeps, private readonly conversation: GitHubThreads) {
     this.prev.text = '$(arrow-left)';
-    this.prev.command = 'prwalker.prev';
+    this.prev.command = 'scriptedreview.prev';
     this.prev.tooltip = 'Previous step (Alt+[)';
-    this.pos.command = 'prwalker.review.focus';
+    this.pos.command = 'scriptedreview.review.focus';
     this.next.text = 'Next $(arrow-right)';
-    this.next.command = 'prwalker.next';
+    this.next.command = 'scriptedreview.next';
     this.next.tooltip = 'Next step (Alt+])';
     this.subs = [deps.session.onDidChange(() => this.update()), conversation.onDidChange(() => this.update())];
     this.update();

@@ -2,9 +2,9 @@
 // CONTRACT (lead): the exported surface is fixed; Dev H implements. Rules:
 //  - background callers use client() (silent: getSession({silent:true}), never prompts);
 //  - client({interactive:true}) may prompt (createIfNone) — only for Connect and explicit GitHub actions;
-//  - token order: PAT in context.secrets 'prwalker.github.token:<server origin>', then the VS Code account
+//  - token order: PAT in context.secrets 'scriptedreview.github.token:<server origin>', then the VS Code account
 //    ('github' for https://github.com, 'github-enterprise' when setting github-enterprise.uri has the same origin);
-//  - globalState 'prwalker.github.disconnected:<origin>' = true after Disconnect (account session ignored until Connect);
+//  - globalState 'scriptedreview.github.disconnected:<origin>' = true after Disconnect (account session ignored until Connect);
 //  - the token is never logged; errors go through redact().
 import * as vscode from 'vscode';
 import type { ExtensionDeps } from '../extension';
@@ -24,8 +24,8 @@ export interface ConnectionState {
 export interface WorkspaceRepo { owner: string; repo: string; repoRoot: string; remote: string }
 
 const DEFAULT_SERVER = 'https://github.com';
-const PAT_PREFIX = 'prwalker.github.token:';
-const DISCONNECTED_PREFIX = 'prwalker.github.disconnected:';
+const PAT_PREFIX = 'scriptedreview.github.token:';
+const DISCONNECTED_PREFIX = 'scriptedreview.github.disconnected:';
 
 const patKey = (ep: GitHubEndpoint): string => `${PAT_PREFIX}${ep.server}`;
 const disconnectedKey = (ep: GitHubEndpoint): string => `${DISCONNECTED_PREFIX}${ep.server}`;
@@ -72,7 +72,7 @@ export class GitHubConnection implements vscode.Disposable {
         if (id === 'github' || id === 'github-enterprise') this.kick();
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('prwalker.github.server') || e.affectsConfiguration('github-enterprise.uri')) this.kick();
+        if (e.affectsConfiguration('scriptedreview.github.server') || e.affectsConfiguration('github-enterprise.uri')) this.kick();
       }),
     );
     // Silent probe at start-up, so the views can show the state without a prompt.
@@ -81,9 +81,9 @@ export class GitHubConnection implements vscode.Disposable {
 
   get state(): ConnectionState { return this.last; }
 
-  /** Endpoint from prwalker.github.server (default https://github.com). Throws GitHubError 'invalid' for a bad value. */
+  /** Endpoint from scriptedreview.github.server (default https://github.com). Throws GitHubError 'invalid' for a bad value. */
   endpoint(): GitHubEndpoint {
-    const raw = vscode.workspace.getConfiguration('prwalker').get<string>('github.server') || DEFAULT_SERVER;
+    const raw = vscode.workspace.getConfiguration('scriptedreview').get<string>('github.server') || DEFAULT_SERVER;
     return endpointFor(raw);
   }
 
@@ -114,7 +114,7 @@ export class GitHubConnection implements vscode.Disposable {
     try {
       ep = this.endpoint();
     } catch (e) {
-      void vscode.window.showErrorMessage(`PRWalker: ${errorText(e)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: ${errorText(e)}`);
       return;
     }
     const provider = accountProviderFor(ep);
@@ -139,7 +139,7 @@ export class GitHubConnection implements vscode.Disposable {
     }
     const pick = await vscode.window.showQuickPick(items, {
       title: 'Connect to GitHub',
-      placeHolder: connected && this.last.login ? `Connected as @${this.last.login}` : 'Choose how PRWalker signs in to GitHub',
+      placeHolder: connected && this.last.login ? `Connected as @${this.last.login}` : 'Choose how ScriptedReview signs in to GitHub',
       ignoreFocusOut: true,
     });
     if (!pick) return;
@@ -160,12 +160,12 @@ export class GitHubConnection implements vscode.Disposable {
     void vscode.window.showInformationMessage('Disconnected from GitHub');
   }
 
-  /** owner/repo of every workspace folder repo whose remote (prwalker.defaultRemote, else any) is on this server. */
+  /** owner/repo of every workspace folder repo whose remote (scriptedreview.defaultRemote, else any) is on this server. */
   async workspaceRepos(): Promise<WorkspaceRepo[]> {
     let ep: GitHubEndpoint;
     try { ep = this.endpoint(); } catch { return []; }
     const gitPath = vscode.workspace.getConfiguration('git').get<string>('path') || 'git';
-    const preferred = vscode.workspace.getConfiguration('prwalker').get<string>('defaultRemote') || 'origin';
+    const preferred = vscode.workspace.getConfiguration('scriptedreview').get<string>('defaultRemote') || 'origin';
     const out: WorkspaceRepo[] = [];
     const roots = new Set<string>();
     const seen = new Set<string>();
@@ -246,7 +246,7 @@ export class GitHubConnection implements vscode.Disposable {
   private async connectAccount(ep: GitHubEndpoint, provider: string | undefined): Promise<void> {
     if (!provider) {
       void vscode.window.showInformationMessage(
-        `PRWalker: set github-enterprise.uri to ${ep.server} to sign in with VS Code, or use a personal access token.`);
+        `ScriptedReview: set github-enterprise.uri to ${ep.server} to sign in with VS Code, or use a personal access token.`);
       return;
     }
     try {
@@ -279,7 +279,7 @@ export class GitHubConnection implements vscode.Disposable {
     try {
       login = await fetchViewer(new GitHubClient({ endpoint: ep, token }));
     } catch (e) {
-      void vscode.window.showErrorMessage(`PRWalker: GitHub did not accept the token. ${errorText(e, token)}`);
+      void vscode.window.showErrorMessage(`ScriptedReview: GitHub did not accept the token. ${errorText(e, token)}`);
       return;
     }
     await this.deps.context.secrets.store(patKey(ep), token);

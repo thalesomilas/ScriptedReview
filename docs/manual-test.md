@@ -1,19 +1,19 @@
-# Manual test: PRWalker with a real Copilot model
+# Manual test: ScriptedReview with a real Copilot model
 
 The automated suites cover the tools, the agent loop, the record round trip, the GitHub payload and the UI wiring, but they cannot check three things: how a real model follows the scenario rules, how VS Code renders the comment widgets, and what GitHub does with a real review. This checklist covers them. It takes about 20 minutes.
 
 ## Setup
 
-1. Open this repo and press **F5** ("Run PRWalker").
+1. Open this repo and press **F5** ("Run ScriptedReview").
 2. In the new window, open a git repo that has a PR or branch with a real change (about 5 to 20 files). For the submit part, use a GitHub repo where you can comment on a PR (a test repo is fine).
-3. In Copilot Chat, switch to **agent mode**. Open the tools picker and check that the six PRWalker tools are enabled.
+3. In Copilot Chat, switch to **agent mode**. Open the tools picker and check that the six ScriptedReview tools are enabled.
 
 ## 1. Start: the scenario
 
-- [ ] Run **PRWalker: Review a PR…**, enter `main..<branch>` (or a PR number), and pick **Quick pass**. Copilot Chat opens with the prompt filled in.
-- [ ] Copilot calls `prwalker_loadPR`, then `prwalker_getDiff` for a few files only, not every file.
-- [ ] The first `prwalker_startTour` opens with the **setting**: the overview shows Domain, Existing design and Design change, in that order. If Copilot's first call is missing one of them, it gets an error that names the field and fixes it without asking you.
-- [ ] The **PRWalker Changes** view lists the changed files with `+a −d` counts. Changed lines are green on the head side and red on the base side. Unchanged lines are not coloured.
+- [ ] Run **ScriptedReview: Review a PR…**, enter `main..<branch>` (or a PR number), and pick **Quick pass**. Copilot Chat opens with the prompt filled in.
+- [ ] Copilot calls `scriptedreview_loadPR`, then `scriptedreview_getDiff` for a few files only, not every file.
+- [ ] The first `scriptedreview_startTour` opens with the **setting**: the overview shows Domain, Existing design and Design change, in that order. If Copilot's first call is missing one of them, it gets an error that names the field and fixes it without asking you.
+- [ ] The **ScriptedReview Changes** view lists the changed files with `+a −d` counts. Changed lines are green on the head side and red on the base side. Unchanged lines are not coloured.
 
 ## 2. Walk: verdicts, modify, notes
 
@@ -28,21 +28,21 @@ The automated suites cover the tools, the agent loop, the record round trip, the
 
 ## 3. Check with Copilot
 
-- [ ] Click **Check with Copilot** (in the PRWalker view). Copilot Chat opens at once when no agent is waiting. Copilot replies in each judged thread: it agrees, or explains why it does not, and it can change the scenario with `prwalker_editTour`.
+- [ ] Click **Check with Copilot** (in the ScriptedReview view). Copilot Chat opens at once when no agent is waiting. Copilot replies in each judged thread: it agrees, or explains why it does not, and it can change the scenario with `scriptedreview_editTour`.
 
 ## 4. Record and reopen
 
 - [ ] Close the window, reopen it, and check that the review is saved in `.pr/<key>/review.json` (the tour and verdicts are there).
 - [ ] Open the review from the **Reviews** view. It opens at the step you left, the verdicts and comments are there, and no Copilot Chat window opens.
 - [ ] **Replay from Start** (Reviews view, context menu) opens the same review at the overview step with the answers in place, and no model call is made (Copilot stays idle). Change one answer. Save happens in the same folder: no new folder appears under `.pr/`.
-- [ ] Stale record: check out a branch where the pinned SHA is gone (or delete `refs/prwalker/*` in a scratch copy) and open the review. The error names the missing SHA, and the review does not open.
+- [ ] Stale record: check out a branch where the pinned SHA is gone (or delete `refs/scriptedreview/*` in a scratch copy) and open the review. The error names the missing SHA, and the review does not open.
 
 ## 5. Pause and resume
 
 - [ ] Click the Stop button in chat while Copilot is waiting. The status bar stops showing "waiting".
 - [ ] Click **Ask Copilot** on a step (Alt+Q also works) while no Copilot agent is waiting. Copilot Chat opens at once with the continue prompt. Copilot picks up the question and answers it.
 - [ ] While Copilot is busy, a "Send to Copilot" view button appears when updates are pending. Click it: Copilot picks up the pending updates.
-- [ ] Optional: set `prwalker.maxIdleMinutes` to `1` and leave the tour idle. Within about 6 minutes, Copilot ends its turn with one line instead of polling forever.
+- [ ] Optional: set `scriptedreview.maxIdleMinutes` to `1` and leave the tour idle. Within about 6 minutes, Copilot ends its turn with one line instead of polling forever.
 
 ## 6. Finish and submit
 
@@ -55,7 +55,7 @@ The automated suites cover the tools, the agent loop, the record round trip, the
 
 ## 7. Copilot must not submit
 
-- [ ] Confirm that Copilot never calls a submit tool and never posts to the PR. The tools list has six PRWalker tools and none of them submits.
+- [ ] Confirm that Copilot never calls a submit tool and never posts to the PR. The tools list has six ScriptedReview tools and none of them submits.
 
 ## v1.2: buttons, marks, comments, reviews
 
@@ -66,7 +66,7 @@ Use the `feature/improvements` branch of the sample project (or any branch with 
 - [ ] Step 8: walk the review with **Next →** in the status bar and the links under each finding. No shortcut is used. The current step's lines show an orange border and the label `◀ 3/6 · Issue`.
 - [ ] Step 9: on a line of `cli.py` with no finding, click **Add Comment** in the diff title bar, type a comment and click **Save Comment**. Edit it, then delete it and click **Undo**. The comment is back.
 - [ ] Step 10: judge the last finding. One message says the review is complete and offers **Open Report**. `.pr/feature-improvements@280dd01/review.json` and `review.md` exist. `review.json` contains no absolute path (search for `:\` or `/home/` and find nothing).
-- [ ] Step 11: click **Finish Review**. No dialog appears. Close the window, reopen it, open the **PRWalker** side bar, find the review under **Completed**, open it. It lands on the step you left. No Copilot Chat window opens. Click **Ask Copilot** on one step: Copilot Chat opens at once.
+- [ ] Step 11: click **Finish Review**. No dialog appears. Close the window, reopen it, open the **ScriptedReview** side bar, find the review under **Completed**, open it. It lands on the step you left. No Copilot Chat window opens. Click **Ask Copilot** on one step: Copilot Chat opens at once.
 - [ ] Step 12: in the **Reviews** view, delete an older review. One confirmation appears. The folder is gone.
 
 ### Side-bar buttons
@@ -115,39 +115,39 @@ Use the `feature/improvements` branch of the sample project (or any branch with 
 
 Use a scratch copy of the sample project, so that the read-only and locked-file steps do not touch your work.
 
-- [ ] Make the `.pr` folder read-only (or lock a `review.json` in an editor on Windows), then judge a finding. One error appears: "PRWalker could not save the review". Close the review: a modal dialog offers **Close Anyway**. Only **Close Anyway** clears the review. Make the folder writable and close again: it saves.
+- [ ] Make the `.pr` folder read-only (or lock a `review.json` in an editor on Windows), then judge a finding. One error appears: "ScriptedReview could not save the review". Close the review: a modal dialog offers **Close Anyway**. Only **Close Anyway** clears the review. Make the folder writable and close again: it saves.
 - [ ] Open a review, judge a finding, and delete the same review in the **Reviews** view while the save is still running. No error appears, and the folder is gone afterwards (it is not written again).
 - [ ] Make the agent load a new PR while a tour is open with an out-of-date head. **Close Review** works and the Tour view is empty.
 - [ ] Right-click the **In progress** or **Completed** group in the **Reviews** view. The menu has no **Delete Review**, **Open Report** or **Reveal** entries.
-- [ ] Start a tour, add a draft comment on a line with no finding (do not save it). Ask the agent to edit the tour (Copilot calls `prwalker_editTour`). The draft is still open with its text.
+- [ ] Start a tour, add a draft comment on a line with no finding (do not save it). Ask the agent to edit the tour (Copilot calls `scriptedreview_editTour`). The draft is still open with its text.
 - [ ] Delete one of your saved comments, add another comment, and press **Undo** on the delete message. Both comments are back.
-- [ ] Ask the agent to put `[x](command:prwalker.accept)` in a finding's body (or edit a step file so that the body contains it). The text shows as plain `x` and clicking it does nothing: no finding is accepted.
+- [ ] Ask the agent to put `[x](command:scriptedreview.accept)` in a finding's body (or edit a step file so that the body contains it). The text shows as plain `x` and clicking it does nothing: no finding is accepted.
 - [ ] Click the open review in the **Reviews** view while a draft comment is open. The draft stays and the current step is shown (no reload).
 
 ## v1.3 review manager
 
-Use a test repository on GitHub that you can comment on, with two open PRs: one that requests a review from you, and one that you did not open yourself. Use a second account or a team member for the replies. Keep the output channel (**Output → PRWalker**) open.
+Use a test repository on GitHub that you can comment on, with two open PRs: one that requests a review from you, and one that you did not open yourself. Use a second account or a team member for the replies. Keep the output channel (**Output → ScriptedReview**) open.
 
 ### Connection
 
-- [ ] Run **PRWalker: Connect to GitHub…** and pick **Sign in with VS Code**. Approve the account. A message says "Connected to GitHub as @your-login". The Reviews view title shows `@your-login`.
+- [ ] Run **ScriptedReview: Connect to GitHub…** and pick **Sign in with VS Code**. Approve the account. A message says "Connected to GitHub as @your-login". The Reviews view title shows `@your-login`.
 - [ ] Pick **Disconnect**. A message says "Disconnected from GitHub". The inbox shows the Connect to GitHub… row. VS Code's Accounts menu still lists the session (expected).
 - [ ] Connect again with **Use a personal access token…**. Paste a wrong token: an error says GitHub did not accept it, and nothing is saved. Paste a good token: the login is shown.
 - [ ] Search your settings and the `.pr` folder for the token text. It is not there (it is in SecretStorage).
-- [ ] Set `prwalker.github.server` to a GitHub Enterprise Server address, if you have one. Connect with the account: the detail says which setting to set (`github-enterprise.uri`). The token route still works. Set the server back to `https://github.com` afterwards.
+- [ ] Set `scriptedreview.github.server` to a GitHub Enterprise Server address, if you have one. Connect with the account: the detail says which setting to set (`github-enterprise.uri`). The token route still works. Set the server back to `https://github.com` afterwards.
 
 ### Inbox
 
 - [ ] Reviews: **Needs my review** lists the PR that requests your review, with `author · age` in the description.
 - [ ] **My reviews** lists a PR you reviewed, with your state and "N new commits" after a new push.
 - [ ] **Archive** is hidden while it has no items.
-- [ ] Set `prwalker.github.refreshMinutes` to `0`. Refresh still works from the title button.
+- [ ] Set `scriptedreview.github.refreshMinutes` to `0`. Refresh still works from the title button.
 
 ### Badge and new replies
 
 - [ ] The other account replies to one of your comment threads. Within the refresh time (or click **Refresh**), the PR shows a `②` badge, the label is coloured, and the activity bar badge counts it. No pop-up appears.
 - [ ] Open the PR. The flag stays until you open the thread in **Conversation**. Then it is cleared.
-- [ ] Set `prwalker.github.notifyBadge` to `false`. The activity bar badge disappears; the inbox badges stay.
+- [ ] Set `scriptedreview.github.notifyBadge` to `false`. The activity bar badge disappears; the inbox badges stay.
 
 ### Find and open
 
@@ -187,7 +187,7 @@ Use a test repository on GitHub that you can comment on, with two open PRs: one 
 ### Archive and Clean Archive
 
 - [ ] Merge a PR that you reviewed. Refresh. It moves to **Archive** with "merged …" in the description.
-- [ ] Run **Clean Archive…**. The modal lists the reviews. Reviews you changed in the last 24 hours are kept. Confirm: their folders are removed from `.pr`, and `git for-each-ref refs/prwalker` no longer lists their refs.
+- [ ] Run **Clean Archive…**. The modal lists the reviews. Reviews you changed in the last 24 hours are kept. Confirm: their folders are removed from `.pr`, and `git for-each-ref refs/scriptedreview` no longer lists their refs.
 
 ### GitHub Enterprise Server (if available)
 
@@ -208,8 +208,8 @@ Use a PR whose branch has a few known problems per language. Install the tool fi
 | C/C++, cppcheck (file list) | Checked out, run | Findings with the cppcheck rule id (for example `unreadVariable`); style findings are notes and hidden by the default minLevel |
 | Rust, clippy (workspace) | Checked out, run | Consent names clippy. Results with `clippy::` rule ids and Accept on a MachineApplicable fix gives a suggestion block on submit |
 | Dart (workspace) | Checked out, run | `unused_import`-style rules, warning and error levels |
-| Java, PMD (path setting) | Set `prwalker.analysis.paths` → `pmd` to the PMD folder (machine scope; set it in User settings). Run | PMD findings on changed Java files. Without the setting, PMD is not in the run |
-| Java, Checkstyle (path setting) | Set `prwalker.analysis.paths` → `checkstyle` to the jar. Run | Checkstyle findings; without the setting the row says "set prwalker.analysis.paths" |
+| Java, PMD (path setting) | Set `scriptedreview.analysis.paths` → `pmd` to the PMD folder (machine scope; set it in User settings). Run | PMD findings on changed Java files. Without the setting, PMD is not in the run |
+| Java, Checkstyle (path setting) | Set `scriptedreview.analysis.paths` → `checkstyle` to the jar. Run | Checkstyle findings; without the setting the row says "set scriptedreview.analysis.paths" |
 | Any language, Semgrep | Add `.semgrep.yml` to the repo, run | Semgrep findings with the rule link |
 
 ### CI results and SARIF
@@ -229,8 +229,8 @@ Use a PR whose branch has a few known problems per language. Install the tool fi
 | Same line, two comments | A line with a Copilot step and an analyzer finding | Two threads on the line, each with its own author (the tool name for the finding) |
 | Verdicts | Accept, Reject (with reason), Modify and Skip on a finding | Thread title shows the verdict; the review view counts pending findings; Finish is not blocked by pending findings |
 | Bulk actions | Accept All on a tool node, then Reject All… | Only that tool's pending findings change |
-| Ask Copilot on a finding | Type a question in the finding's thread, run Ask Copilot | The agent answers with `prwalker_reply` in that thread; it does not restate the finding as an issue |
-| getDiff trailer | Ask Copilot to review the PR | `prwalker_loadPR` summary has one `analysis:` line; `prwalker_getDiff` on a file with findings ends with `analysis:` lines (`sa:3 L42 warning ruff F401 — …`) |
+| Ask Copilot on a finding | Type a question in the finding's thread, run Ask Copilot | The agent answers with `scriptedreview_reply` in that thread; it does not restate the finding as an issue |
+| getDiff trailer | Ask Copilot to review the PR | `scriptedreview_loadPR` summary has one `analysis:` line; `scriptedreview_getDiff` on a file with findings ends with `analysis:` lines (`sa:3 L42 warning ruff F401 — …`) |
 | Submit with a suggestion | Accept a finding with a one-line fix, then Submit to GitHub… | The posted comment has a `suggestion` block; the review outcome is Request changes only for accepted error-level findings |
 | Run Again keeps verdicts | Judge some findings, Run Static Analysis… again | Same findings keep their verdict; a judged finding no longer reported shows "no longer reported" |
 | Caps with a noisy tool | Run a tool that reports hundreds of findings (or a large lint baseline) | At most 50 findings shown, at most 5 per rule; the run row says how many were dropped |
@@ -240,17 +240,17 @@ Use a PR whose branch has a few known problems per language. Install the tool fi
 
 | Check | Steps | Expected |
 |---|---|---|
-| Windows launcher refused | Set `prwalker.analysis.paths` → `ruff` to a `.cmd` file (User settings) | Row "ruff: refused …"; nothing runs |
-| Workspace settings cannot set paths | Put `prwalker.analysis.paths` in the repo's `.vscode/settings.json` | The setting is ignored (machine scope) |
+| Windows launcher refused | Set `scriptedreview.analysis.paths` → `ruff` to a `.cmd` file (User settings) | Row "ruff: refused …"; nothing runs |
+| Workspace settings cannot set paths | Put `scriptedreview.analysis.paths` in the repo's `.vscode/settings.json` | The setting is ignored (machine scope) |
 | No Copilot tool runs analyzers | Ask Copilot to run ESLint or Static Analysis | Copilot has no tool for it; it can only read results |
 | Remote window | Open the repo in a remote window (WSL, SSH) and run | Tools run in the remote environment; the note explains where the tool was found |
 
 ## What to record
 
-Add a line for each failed v1.4 check with the tool name and version, the language, whether the PR was checked out, the PRWalker output channel log (**Output → PRWalker**), and what the Review view showed.
+Add a line for each failed v1.4 check with the tool name and version, the language, whether the PR was checked out, the ScriptedReview output channel log (**Output → ScriptedReview**), and what the Review view showed.
 
 ## What to record (earlier versions)
 
 Add a line for each failed v1.3 box with the GitHub server (github.com or GHES) and the VS Code version.
 
-For each failed box, note the model used (for example GPT-4.1, Claude, or Gemini), what the agent did, and the PRWalker output channel log (**Output → PRWalker**). For the gutter "+" and the reply box on a note, record what VS Code showed.
+For each failed box, note the model used (for example GPT-4.1, Claude, or Gemini), what the agent did, and the ScriptedReview output channel log (**Output → ScriptedReview**). For the gutter "+" and the reply box on a note, record what VS Code showed.

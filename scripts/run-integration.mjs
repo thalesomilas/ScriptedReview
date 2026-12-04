@@ -13,7 +13,7 @@ const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE_PATH || (existsSync(c
 function git(...args) {
   return execFileSync(
     'git',
-    ['-c', 'user.name=PRWalker Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+    ['-c', 'user.name=ScriptedReview Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args],
     { cwd: fixtureDir, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' },
   ).trim();
 }
@@ -75,7 +75,7 @@ try {
       '--disable-extensions',
       '--disable-workspace-trust',
       '--user-data-dir',
-      resolve('.vscode-test/user-data-prwalker'),
+      resolve('.vscode-test/user-data-scriptedreview'),
     ],
   });
 } catch (e) {

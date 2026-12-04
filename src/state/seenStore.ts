@@ -6,7 +6,7 @@ export interface KeyValueStore {
   update(key: string, value: unknown): Thenable<void> | Promise<void>;
 }
 
-export const SEEN_KEY = 'prwalker.seen';
+export const SEEN_KEY = 'scriptedreview.seen';
 const MAX_ENTRIES = 5000;
 
 const time = (iso: string): number => {

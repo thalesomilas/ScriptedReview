@@ -24,7 +24,7 @@ export interface ParseOpts {
   hostSetting: 'auto' | Host;
   remotes: { name: string; url: string }[];
   defaultRemote: string;
-  /** v1.3: GitHub Enterprise Server host (prwalker.github.server) that counts as GitHub for `auto` and PR URLs. */
+  /** v1.3: GitHub Enterprise Server host (scriptedreview.github.server) that counts as GitHub for `auto` and PR URLs. */
   githubHost?: string;
 }
 
@@ -87,18 +87,18 @@ function resolveHost(opts: ParseOpts, remote: string): Host {
     host = r ? detectHost(r.url, opts.githubHost) : 'git';
     if (host === 'git') {
       throw new Error(
-        `Cannot tell whether remote '${remote}' is GitHub or GitLab — use a PR URL, '!42' for GitLab, or set 'prwalker.host' to github or gitlab.`,
+        `Cannot tell whether remote '${remote}' is GitHub or GitLab — use a PR URL, '!42' for GitLab, or set 'scriptedreview.host' to github or gitlab.`,
       );
     }
   }
   if (host === 'git') {
-    throw new Error("A PR number needs a host — set 'prwalker.host' to github or gitlab, or pass head/base refs instead.");
+    throw new Error("A PR number needs a host — set 'scriptedreview.host' to github or gitlab, or pass head/base refs instead.");
   }
   return host;
 }
 
 function prRef(host: Host, n: number): string {
-  return host === 'gitlab' ? `refs/prwalker/mr/${n}` : `refs/prwalker/pr/${n}`;
+  return host === 'gitlab' ? `refs/scriptedreview/mr/${n}` : `refs/scriptedreview/pr/${n}`;
 }
 
 function urlSpec(url: string, base: string | undefined, remoteArg: string | undefined, opts: ParseOpts): PrSpec {
@@ -139,7 +139,7 @@ function matchRemote(remotes: { name: string; url: string }[], hostname: string,
 
 export function refspecFor(spec: PrSpec): string | undefined {
   if (spec.number === undefined) return undefined;
-  if (spec.host === 'github') return `+refs/pull/${spec.number}/head:refs/prwalker/pr/${spec.number}`;
-  if (spec.host === 'gitlab') return `+refs/merge-requests/${spec.number}/head:refs/prwalker/mr/${spec.number}`;
+  if (spec.host === 'github') return `+refs/pull/${spec.number}/head:refs/scriptedreview/pr/${spec.number}`;
+  if (spec.host === 'gitlab') return `+refs/merge-requests/${spec.number}/head:refs/scriptedreview/mr/${spec.number}`;
   return undefined;
 }

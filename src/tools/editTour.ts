@@ -28,7 +28,7 @@ export const handler: Handler = (deps, input) =>
     deps.session.applyEdits(res.ops);
     const ids = deps.session.tour?.steps.map((s) => s.id).join(',') ?? '';
     const warn = res.warnings.length ? `\n${formatValidation(res).split('\n').slice(1).join('\n')}` : '';
-    return `OK: ${res.ops.length} edit(s) applied. ids: ${ids}${warn}\nnext: call prwalker_awaitHuman again.`;
+    return `OK: ${res.ops.length} edit(s) applied. ids: ${ids}${warn}\nnext: call scriptedreview_awaitHuman again.`;
   });
 
 export const prepareInvocation: Prepare = (input) => ({

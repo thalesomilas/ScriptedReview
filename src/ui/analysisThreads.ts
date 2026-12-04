@@ -1,4 +1,4 @@
-// v1.4 (DD-50): the `prwalker-analysis` comment controller. One collapsed thread per static-analysis finding on its
+// v1.4 (DD-50): the `scriptedreview-analysis` comment controller. One collapsed thread per static-analysis finding on its
 // head-side lines, with Accept / Reject / Modify / Skip / Ask links, the verdict state and the Q&A thread.
 import * as vscode from 'vscode';
 import type { ExtensionDeps } from '../extension';
@@ -8,7 +8,7 @@ import { diffTargets } from './walker';
 
 /** Commands the action bar links to; the comment markdown trusts exactly these. */
 export const FINDING_COMMANDS: readonly string[] = [
-  'prwalker.accept', 'prwalker.reject', 'prwalker.modify', 'prwalker.skip', 'prwalker.ask',
+  'scriptedreview.accept', 'scriptedreview.reject', 'scriptedreview.modify', 'scriptedreview.skip', 'scriptedreview.ask',
 ];
 
 const EDIT_LABEL = 'editing analyzer finding';
@@ -38,11 +38,11 @@ export function findingActionBar(f: Finding): string {
     return `[$(${icon}) ${text}](command:${command}?${args} "${label}")`;
   };
   return [
-    link('prwalker.accept', 'check', 'Accept', 'accepted'),
-    link('prwalker.reject', 'close', 'Reject', 'rejected'),
-    link('prwalker.modify', 'edit', 'Modify', 'modified'),
-    link('prwalker.skip', 'debug-step-over', 'Skip', 'skipped'),
-    link('prwalker.ask', 'comment-discussion', 'Ask Copilot'),
+    link('scriptedreview.accept', 'check', 'Accept', 'accepted'),
+    link('scriptedreview.reject', 'close', 'Reject', 'rejected'),
+    link('scriptedreview.modify', 'edit', 'Modify', 'modified'),
+    link('scriptedreview.skip', 'debug-step-over', 'Skip', 'skipped'),
+    link('scriptedreview.ask', 'comment-discussion', 'Ask Copilot'),
   ].join(' · ');
 }
 
@@ -76,7 +76,7 @@ function md(value: string): vscode.MarkdownString {
 }
 
 export class FindingThreads implements vscode.Disposable {
-  private readonly controller = vscode.comments.createCommentController('prwalker-analysis', 'Static analysis');
+  private readonly controller = vscode.comments.createCommentController('scriptedreview-analysis', 'Static analysis');
   private readonly threads = new Map<string, vscode.CommentThread>();
   private readonly byThread = new WeakMap<vscode.CommentThread, string>();
   private readonly byComment = new WeakMap<vscode.Comment, string>();

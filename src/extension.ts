@@ -30,7 +30,7 @@ export interface ExtensionApi extends ExtensionDeps { ui?: UiParts }
 let gitCache: Map<string, Git> = new Map();
 
 export async function activate(context: vscode.ExtensionContext): Promise<ExtensionApi> {
-  const log = vscode.window.createOutputChannel('PRWalker', { log: true });
+  const log = vscode.window.createOutputChannel('ScriptedReview', { log: true });
   const session = new Session();
   context.subscriptions.push(log);
 
@@ -54,7 +54,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   registerTools(deps);
   const ui = activateUi(deps);
   uiParts = ui;
-  log.info('PRWalker activated');
+  log.info('ScriptedReview activated');
   return { ...deps, ui };
 }
 

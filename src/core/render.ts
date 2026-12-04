@@ -88,7 +88,7 @@ export function locationLink(file: string, line: number, side: string | undefine
   // encodeURIComponent leaves ( ) unencoded; a ")" in a path would end the link destination early.
   const args = encodeURIComponent(JSON.stringify({ file, line, side: side ?? 'head' })).replace(/\(/g, '%28').replace(/\)/g, '%29');
   const text = (label ?? `${file}:${line}`).replace(/([\[\]])/g, '\\$1');
-  return `[${text}](command:prwalker.openLocation?${args})`;
+  return `[${text}](command:scriptedreview.openLocation?${args})`;
 }
 
 export function stepMarkdown(step: Step, tour: Tour): string {
@@ -142,29 +142,29 @@ export function stepMarkdown(step: Step, tour: Tour): string {
 
 /**
  * v1.2 (DD-24): commands that the thread action bar links to. Comment markdown trusts exactly these
- * plus 'prwalker.openLocation'.
+ * plus 'scriptedreview.openLocation'.
  */
 export const ACTION_COMMANDS: readonly string[] = [
-  'prwalker.accept', 'prwalker.reject', 'prwalker.modify', 'prwalker.skip', 'prwalker.answer',
-  'prwalker.prev', 'prwalker.next', 'prwalker.ask', 'prwalker.addNote',
+  'scriptedreview.accept', 'scriptedreview.reject', 'scriptedreview.modify', 'scriptedreview.skip', 'scriptedreview.answer',
+  'scriptedreview.prev', 'scriptedreview.next', 'scriptedreview.ask', 'scriptedreview.addNote',
 ];
 
 interface ActionLink { command: string; icon: string; label: string; key?: string; verdict?: Verdict }
 
 const VERDICT_LINKS: ActionLink[] = [
-  { command: 'prwalker.accept', icon: 'check', label: 'Accept', key: 'Alt+A', verdict: 'accepted' },
-  { command: 'prwalker.reject', icon: 'close', label: 'Reject', key: 'Alt+R', verdict: 'rejected' },
-  { command: 'prwalker.modify', icon: 'edit', label: 'Modify', key: 'Alt+M', verdict: 'modified' },
-  { command: 'prwalker.skip', icon: 'debug-step-over', label: 'Skip', key: 'Alt+S', verdict: 'skipped' },
+  { command: 'scriptedreview.accept', icon: 'check', label: 'Accept', key: 'Alt+A', verdict: 'accepted' },
+  { command: 'scriptedreview.reject', icon: 'close', label: 'Reject', key: 'Alt+R', verdict: 'rejected' },
+  { command: 'scriptedreview.modify', icon: 'edit', label: 'Modify', key: 'Alt+M', verdict: 'modified' },
+  { command: 'scriptedreview.skip', icon: 'debug-step-over', label: 'Skip', key: 'Alt+S', verdict: 'skipped' },
 ];
-const ANSWER_LINK: ActionLink = { command: 'prwalker.answer', icon: 'reply', label: 'Answer' };
+const ANSWER_LINK: ActionLink = { command: 'scriptedreview.answer', icon: 'reply', label: 'Answer' };
 const NAV_LINKS: ActionLink[] = [
-  { command: 'prwalker.prev', icon: 'arrow-left', label: 'Previous', key: 'Alt+[' },
-  { command: 'prwalker.next', icon: 'arrow-right', label: 'Next', key: 'Alt+]' },
+  { command: 'scriptedreview.prev', icon: 'arrow-left', label: 'Previous', key: 'Alt+[' },
+  { command: 'scriptedreview.next', icon: 'arrow-right', label: 'Next', key: 'Alt+]' },
 ];
 const STEP_LINKS: ActionLink[] = [
-  { command: 'prwalker.ask', icon: 'comment-discussion', label: 'Ask Copilot', key: 'Alt+Q' },
-  { command: 'prwalker.addNote', icon: 'comment', label: 'Add my comment', key: 'Alt+N' },
+  { command: 'scriptedreview.ask', icon: 'comment-discussion', label: 'Ask Copilot', key: 'Alt+Q' },
+  { command: 'scriptedreview.addNote', icon: 'comment', label: 'Add my comment', key: 'Alt+N' },
 ];
 
 function actionLink(link: ActionLink, step: Step): string {

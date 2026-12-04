@@ -100,7 +100,7 @@ describe('buildArgs (QR-20: a PR file name never becomes an option)', () => {
     expect(buildArgs(combined, { fileList: '/storage/list.txt' })).toEqual(['--quiet', '--file-list=/storage/list.txt']);
   });
 
-  it('keeps the cppcheck template argument literally (its own placeholders are not PRWalker placeholders)', () => {
+  it('keeps the cppcheck template argument literally (its own placeholders are not ScriptedReview placeholders)', () => {
     const template = '--template={file}:{line}:{column}: {severity}: {message} [{id}]';
     const s = spec({ name: 'cppcheck', args: ['--quiet', template, '--file-list={fileList}'] });
     const out = buildArgs(s, { fileList: '/storage/list.txt' });
@@ -152,7 +152,7 @@ describe('selectPresets (DD-47)', () => {
     expect(plan.run).toEqual([]);
   });
 
-  it('skips checkstyle with a reason when prwalker.analysis.paths has no entry for it', () => {
+  it('skips checkstyle with a reason when scriptedreview.analysis.paths has no entry for it', () => {
     const plan = selectPresets([file('src/main/java/App.java')], {
       enabled: ['checkstyle'],
       custom: [],

@@ -10,7 +10,7 @@ describe('blob check', () => {
   let git: Git;
 
   beforeAll(() => {
-    repo = makeRepo('prwalker-blobs-');
+    repo = makeRepo('scriptedreview-blobs-');
     repo.git('config', 'core.autocrlf', 'false');
     repo.write('x.ts', 'a\nb\n');
     repo.write('d/ü y.py', 'q\n');

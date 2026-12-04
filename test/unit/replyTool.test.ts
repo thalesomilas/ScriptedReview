@@ -1,4 +1,4 @@
-// prwalker_reply adapter (FR-14, FR-126, QR-19). common.ts imports vscode, so it is mocked here.
+// scriptedreview_reply adapter (FR-14, FR-126, QR-19). common.ts imports vscode, so it is mocked here.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({ workspace: { getConfiguration: () => ({ get: () => undefined }) } }));
@@ -16,7 +16,7 @@ const finding: FindingInput = {
 
 const call = (s: Session, input: unknown): Promise<string> => handler({ session: s } as unknown as Deps, input, {} as Token);
 
-describe('prwalker_reply adapter', () => {
+describe('scriptedreview_reply adapter', () => {
   it('gh: thread without a PR is NO_PR', async () => {
     expect(await call(new Session(), { stepId: 'gh:T1', body: 'x' })).toBe(NO_PR);
   });

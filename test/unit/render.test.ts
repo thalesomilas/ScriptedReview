@@ -43,11 +43,11 @@ describe('stepMarkdown (FR-31)', () => {
     expect(md).toContain('Check that verifyToken is called on untrusted input.');
   });
 
-  it('renders evidence as a prwalker.openLocation command link', () => {
+  it('renders evidence as a scriptedreview.openLocation command link', () => {
     const tour = buildTour();
     const step = tour.steps.find((st) => st.title === 'Token is compared with ==')!;
     const md = stepMarkdown(step, tour);
-    expect(md).toContain('command:prwalker.openLocation');
+    expect(md).toContain('command:scriptedreview.openLocation');
     expect(md).toContain('src/auth/session.ts');
   });
 
@@ -102,16 +102,16 @@ describe('actionBar (FR-80, FR-81, DD-24)', () => {
     const lines = actionBar(step, tour).split('\n\n');
     expect(lines).toHaveLength(2);
     expect(lines[0]).toBe([
-      link('prwalker.accept', [step.id], 'Accept (Alt+A)', 'check', 'Accept'),
-      link('prwalker.reject', [step.id], 'Reject (Alt+R)', 'close', 'Reject'),
-      link('prwalker.modify', [step.id], 'Modify (Alt+M)', 'edit', 'Modify'),
-      link('prwalker.skip', [step.id], 'Skip (Alt+S)', 'debug-step-over', 'Skip'),
+      link('scriptedreview.accept', [step.id], 'Accept (Alt+A)', 'check', 'Accept'),
+      link('scriptedreview.reject', [step.id], 'Reject (Alt+R)', 'close', 'Reject'),
+      link('scriptedreview.modify', [step.id], 'Modify (Alt+M)', 'edit', 'Modify'),
+      link('scriptedreview.skip', [step.id], 'Skip (Alt+S)', 'debug-step-over', 'Skip'),
     ].join(' · '));
     expect(lines[1]).toBe([
-      link('prwalker.prev', [step.id], 'Previous (Alt+[)', 'arrow-left', 'Previous'),
-      link('prwalker.next', [step.id], 'Next (Alt+])', 'arrow-right', 'Next'),
-      link('prwalker.ask', [step.id], 'Ask Copilot (Alt+Q)', 'comment-discussion', 'Ask Copilot'),
-      link('prwalker.addNote', [step.id], 'Add my comment (Alt+N)', 'comment', 'Add my comment'),
+      link('scriptedreview.prev', [step.id], 'Previous (Alt+[)', 'arrow-left', 'Previous'),
+      link('scriptedreview.next', [step.id], 'Next (Alt+])', 'arrow-right', 'Next'),
+      link('scriptedreview.ask', [step.id], 'Ask Copilot (Alt+Q)', 'comment-discussion', 'Ask Copilot'),
+      link('scriptedreview.addNote', [step.id], 'Add my comment (Alt+N)', 'comment', 'Add my comment'),
     ].join(' · '));
   });
 
@@ -127,9 +127,9 @@ describe('actionBar (FR-80, FR-81, DD-24)', () => {
     const { step, tour } = issueStep();
     const q: Step = { ...step, kind: 'question', verdict: 'pending' };
     const lines = actionBar(q, tour).split('\n\n');
-    expect(lines[0]).toBe(link('prwalker.answer', [q.id], 'Answer', 'reply', 'Answer'));
-    expect(lines[1]).toContain('prwalker.next');
-    expect(actionBar(q, tour)).not.toContain('prwalker.accept');
+    expect(lines[0]).toBe(link('scriptedreview.answer', [q.id], 'Answer', 'reply', 'Answer'));
+    expect(lines[1]).toContain('scriptedreview.next');
+    expect(actionBar(q, tour)).not.toContain('scriptedreview.accept');
   });
 
   it('context step: only the navigation line, no verdict links', () => {
@@ -137,19 +137,19 @@ describe('actionBar (FR-80, FR-81, DD-24)', () => {
     const ctx = tour.steps.find((st) => st.kind === 'context')!;
     const md = actionBar(ctx, tour);
     expect(md.split('\n\n')).toHaveLength(1);
-    expect(md).not.toContain('prwalker.accept');
-    expect(md).not.toContain('prwalker.answer');
-    expect(md).toContain('prwalker.ask');
+    expect(md).not.toContain('scriptedreview.accept');
+    expect(md).not.toContain('scriptedreview.answer');
+    expect(md).toContain('scriptedreview.ask');
   });
 
   it('withdrawn step: only Previous and Next', () => {
     const { step, tour } = issueStep();
     const md = actionBar({ ...step, verdict: 'withdrawn' }, tour);
-    expect(md).toContain('prwalker.prev');
-    expect(md).toContain('prwalker.next');
-    expect(md).not.toContain('prwalker.ask');
-    expect(md).not.toContain('prwalker.accept');
-    expect(md).not.toContain('prwalker.addNote');
+    expect(md).toContain('scriptedreview.prev');
+    expect(md).toContain('scriptedreview.next');
+    expect(md).not.toContain('scriptedreview.ask');
+    expect(md).not.toContain('scriptedreview.accept');
+    expect(md).not.toContain('scriptedreview.addNote');
   });
 
   it('overview step: empty', () => {
@@ -162,7 +162,7 @@ describe('actionBar (FR-80, FR-81, DD-24)', () => {
     const { step, tour } = issueStep();
     const id = 'x "y" [z] a/b?c=d';
     const md = actionBar({ ...step, id }, tour);
-    const m = /\(command:prwalker\.accept\?([^ ]+) "/.exec(md);
+    const m = /\(command:scriptedreview\.accept\?([^ ]+) "/.exec(md);
     expect(m).not.toBeNull();
     expect(JSON.parse(decodeURIComponent(m![1]))).toEqual([id]);
   });
@@ -196,7 +196,7 @@ describe('verdictIcon', () => {
 
 describe('sanitizeMarkdown (R9)', () => {
   it('turns an inline command link into its text', () => {
-    expect(sanitizeMarkdown('see [click](command:prwalker.accept) now')).toBe('see click now');
+    expect(sanitizeMarkdown('see [click](command:scriptedreview.accept) now')).toBe('see click now');
   });
 
   it('turns an autolink and drops a reference definition', () => {
@@ -228,7 +228,7 @@ describe('sanitizeMarkdown (R9)', () => {
 
   it('stepMarkdown sanitizes every agent-authored field but keeps generated links', () => {
     const tour = buildTour();
-    const evil = '[x](command:prwalker.accept)';
+    const evil = '[x](command:scriptedreview.accept)';
     const base = tour.steps.find((st) => st.kind === 'issue')!;
     const step: Step = {
       ...base, title: evil, body: evil, why: evil, verify: evil, editedBody: evil,
@@ -236,8 +236,8 @@ describe('sanitizeMarkdown (R9)', () => {
       question: { text: evil, options: [evil] }, answer: evil,
     };
     const out = stepMarkdown({ ...step, kind: 'question' }, tour);
-    expect(out).not.toContain('](command:prwalker.accept)');
-    expect(out).toContain('(command:prwalker.openLocation?'); // generated evidence link stays
+    expect(out).not.toContain('](command:scriptedreview.accept)');
+    expect(out).toContain('(command:scriptedreview.openLocation?'); // generated evidence link stays
     expect(stepMarkdown({ ...step, verdict: 'withdrawn', withdrawnReason: evil }, tour)).not.toContain('command:');
   });
 });
@@ -245,13 +245,13 @@ describe('sanitizeMarkdown (R9)', () => {
 describe('locationLink (R21)', () => {
   it('escapes brackets in the label', () => {
     const link = locationLink('pages/[id].tsx', 4, 'head');
-    expect(link.startsWith('[pages/\\[id\\].tsx:4](command:prwalker.openLocation?')).toBe(true);
+    expect(link.startsWith('[pages/\\[id\\].tsx:4](command:scriptedreview.openLocation?')).toBe(true);
   });
 
   it('keeps the destination whole when the path has parentheses', () => {
     const link = locationLink('app/(group)/page.tsx', 2, 'head');
     const dest = link.slice(link.indexOf('](') + 2, -1);
     expect(dest).not.toMatch(/[()]/);
-    expect(JSON.parse(decodeURIComponent(dest.slice('command:prwalker.openLocation?'.length)))).toEqual({ file: 'app/(group)/page.tsx', line: 2, side: 'head' });
+    expect(JSON.parse(decodeURIComponent(dest.slice('command:scriptedreview.openLocation?'.length)))).toEqual({ file: 'app/(group)/page.tsx', line: 2, side: 'head' });
   });
 });

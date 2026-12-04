@@ -1,6 +1,6 @@
 // v1.3 (DD-37): refresh scheduler — focus-aware timer, coalescing, after-action refresh, rate-limit pause.
 // CONTRACT (lead): exported surface fixed; Dev H implements. Rules:
-//  - timer every prwalker.github.refreshMinutes (default 5, minimum 1, 0 = off) only while vscode.window.state.focused;
+//  - timer every scriptedreview.github.refreshMinutes (default 5, minimum 1, 0 = off) only while vscode.window.state.focused;
 //  - on focus regained: run if the last run is older than the interval;
 //  - requests within 10 s are coalesced into one run; a run never overlaps another (a request during a run queues one more);
 //  - 'afterAction' runs 2 s after the request;
@@ -48,11 +48,11 @@ export class RefreshScheduler implements vscode.Disposable {
     this.subs.push(
       vscode.window.onDidChangeWindowState((s) => this.onFocusChanged(s.focused)),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('prwalker.github.refreshMinutes')) {
+        if (e.affectsConfiguration('scriptedreview.github.refreshMinutes')) {
           this.intervalMs = readIntervalMs();
           this.armInterval();
         }
-        if (e.affectsConfiguration('prwalker.github.server')) this.request('config');
+        if (e.affectsConfiguration('scriptedreview.github.server')) this.request('config');
       }),
     );
     this.armInterval();
@@ -181,7 +181,7 @@ export class RefreshScheduler implements vscode.Disposable {
 }
 
 function readIntervalMs(): number {
-  const raw = vscode.workspace.getConfiguration('prwalker').get<number>('github.refreshMinutes', DEFAULT_MINUTES);
+  const raw = vscode.workspace.getConfiguration('scriptedreview').get<number>('github.refreshMinutes', DEFAULT_MINUTES);
   const minutes = Number(raw);
   if (!Number.isFinite(minutes)) return DEFAULT_MINUTES * 60_000;
   if (minutes <= 0) return 0;

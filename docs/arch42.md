@@ -1,14 +1,14 @@
-# PRWalker — Architecture (arc42)
+# ScriptedReview — Architecture (arc42)
 
 Version 1.4 (design) · 2026-11-22 · Companion docs: `requirements.md`, `dd.md`
 
 ## 1. Introduction and goals
 
-PRWalker is a VS Code extension that lets an LLM in Copilot agent mode **direct a review of a pull request like a short film** inside the editor. The LLM sets the scene (domain, existing design, design change), then walks the reviewer through the changed code step by step. Each finding is a verdict target: the reviewer accepts, modifies, rejects or skips it, and can add comments of their own. The LLM sees those answers and adapts. Every review is recorded so that it can be replayed, and the reviewer can submit it to the PR.
+ScriptedReview is a VS Code extension that lets an LLM in Copilot agent mode **direct a review of a pull request like a short film** inside the editor. The LLM sets the scene (domain, existing design, design change), then walks the reviewer through the changed code step by step. Each finding is a verdict target: the reviewer accepts, modifies, rejects or skips it, and can add comments of their own. The LLM sees those answers and adapts. Every review is recorded so that it can be replayed, and the reviewer can submit it to the PR.
 
-Since v1.3, PRWalker is also the reviewer's **review manager** for GitHub (DD-34). It does not try to be a full GitHub client. It covers the reviewer's own loop: pull requests that wait for their review, the state of PRs they reviewed, replies to their comments, the next review round, and the archive of finished work. Everything outside that loop (checkout, merge, CI, PR creation, labels) stays with GitHub and the GitHub Pull Requests extension.
+Since v1.3, ScriptedReview is also the reviewer's **review manager** for GitHub (DD-34). It does not try to be a full GitHub client. It covers the reviewer's own loop: pull requests that wait for their review, the state of PRs they reviewed, replies to their comments, the next review round, and the archive of finished work. Everything outside that loop (checkout, merge, CI, PR creation, labels) stays with GitHub and the GitHub Pull Requests extension.
 
-Since v1.4, PRWalker also brings **static analyzers and linters** into the review (DD-45). It runs the tools the reviewer already has (ruff, ESLint, Biome, tsc, clang-tidy, cppcheck, clippy, PMD, Checkstyle, dart analyze, Semgrep, or custom ones), reads the results CI already produced on GitHub, or imports SARIF. Only findings on the PR's changed lines are shown, as their own comment threads next to Copilot's, and the reviewer accepts, rejects or modifies them like any finding. Copilot sees them too. No analyzer is bundled.
+Since v1.4, ScriptedReview also brings **static analyzers and linters** into the review (DD-45). It runs the tools the reviewer already has (ruff, ESLint, Biome, tsc, clang-tidy, cppcheck, clippy, PMD, Checkstyle, dart analyze, Semgrep, or custom ones), reads the results CI already produced on GitHub, or imports SARIF. Only findings on the PR's changed lines are shown, as their own comment threads next to Copilot's, and the reviewer accepts, rejects or modifies them like any finding. Copilot sees them too. No analyzer is bundled.
 
 Top quality goals:
 
@@ -32,7 +32,7 @@ Top quality goals:
 
 - Uses only stable VS Code APIs, and requires engine ≥ 1.100.
 - Copilot tools follow a request/response model, so the extension cannot push messages into the chat (see DD-03).
-- Review records and reports are stored in the repository's `.pr` folder (DD-27). PRWalker never commits, pushes or edits `.gitignore`. The window state stays in `workspaceState` (DD-12).
+- Review records and reports are stored in the repository's `.pr` folder (DD-27). ScriptedReview never commits, pushes or edits `.gitignore`. The window state stays in `workspaceState` (DD-12).
 - Submitting a review uses the GitHub REST API only. GitLab submission is deferred (FR-63).
 - Toolchain: TypeScript, esbuild, vitest, and @vscode/test-electron, run on a portable Node 24.
 - PR hosts: plain git (any refs), GitHub, and GitLab (read only).
@@ -41,7 +41,7 @@ Top quality goals:
 - *(v1.3)* GitHub has removed password authentication from its API, so a user name and password cannot be used. Authentication is a VS Code account session or a personal access token (DD-40).
 - *(v1.3)* The inbox lists only repositories that are open in the workspace. Opening a PR needs a local clone to fetch its refs (DD-35).
 - *(v1.3)* Review-thread resolution exists only in GitHub's GraphQL API. Replies use REST.
-- *(v1.4)* Analyzers are not bundled. PRWalker runs the reviewer's installed tools with `execFile`; Windows `.cmd`, `.bat` and `.ps1` launchers cannot be run without a shell and are refused (DD-47).
+- *(v1.4)* Analyzers are not bundled. ScriptedReview runs the reviewer's installed tools with `execFile`; Windows `.cmd`, `.bat` and `.ps1` launchers cannot be run without a shell and are refused (DD-47).
 - *(v1.4)* The working tree is never changed, so tools that need the project build (clang-tidy, clippy, tsc, dart) give results only for files whose working-tree content equals the PR head (DD-46).
 
 ## 3. Context and scope
@@ -54,7 +54,7 @@ Top quality goals:
      │      └──────┬───────┘
      │             │ extension API
      │      ┌──────▼───────┐   execFile   ┌─────────┐   fetch refs   ┌──────────────┐
-     ├──────┤   PRWalker   ├─────────────►│ git CLI ├───────────────►│ remote (GH/GL)│
+     ├──────┤   ScriptedReview   ├─────────────►│ git CLI ├───────────────►│ remote (GH/GL)│
      │      │  extension   ├──── https (metadata; GitHub review on confirm) ─►│ REST API  │
      │      └──────┬───────┘                                        └──────────────┘
      │             │ JSON + markdown files
@@ -66,7 +66,7 @@ Top quality goals:
 Added in v1.3 (DD-34, DD-40):
 
 ```
-  PRWalker ── https GraphQL  <api>/graphql : inbox, PR threads, PR states, resolve/unresolve ──► GitHub.com / GHES
+  ScriptedReview ── https GraphQL  <api>/graphql : inbox, PR threads, PR states, resolve/unresolve ──► GitHub.com / GHES
            ── https REST     <api>/repos/… : submit review, reply to a comment, read posted ids ──►
            ◄── token: VS Code account session ('github' | 'github-enterprise')  or  PAT in SecretStorage
            ── globalState    : last-seen time per thread (per machine, never written to .pr)
@@ -75,11 +75,11 @@ Added in v1.3 (DD-34, DD-40):
 Added in v1.4 (DD-45 … DD-48):
 
 ```
-  PRWalker ── execFile (no shell) ─► reviewer's analyzers: ruff, eslint, biome, tsc, clang-tidy, cppcheck, clippy,
+  ScriptedReview ── execFile (no shell) ─► reviewer's analyzers: ruff, eslint, biome, tsc, clang-tidy, cppcheck, clippy,
            │                         pmd, checkstyle, dart, semgrep, custom   (stdin: head content | workspace: working tree)
            │                    ◄─── SARIF | gcc lines | tsc | ESLint JSON | cargo JSON | Dart JSON
            ── https REST  <api>/repos/… : check-runs + annotations of the head SHA, code-scanning alerts ?pr=N ─► GitHub
-           ── git fetch   refs/pull/N/merge → refs/prwalker/pr/N-merge (check CI line numbers against the head)
+           ── git fetch   refs/pull/N/merge → refs/scriptedreview/pr/N-merge (check CI line numbers against the head)
            ◄── .sarif files picked by the reviewer
 ```
 
@@ -108,12 +108,12 @@ Added in v1.4 (DD-45 … DD-48):
 - **SHA pinning and virtual documents.** Every step and note reads file content at fixed commits, so line numbers stay stable and the extension stays read-only (DD-04).
 - **Controls where the eyes are (v1.2).** Labelled links in each thread, Previous/Next in the status bar and the diff title bar; shortcuts are accelerators only (DD-24). Commented lines carry a kind-coloured border and label (DD-25).
 - **The review belongs to the repository (v1.2).** Records and reports are files in `.pr/<key>/`, listed in a Reviews view and resumed without the LLM (DD-27, DD-28, DD-29).
-- **A lean review manager, not a GitHub client (v1.3).** PRWalker builds only the reviewer's loop: requests → open → review (with or without Copilot) → submit with an outcome → follow up on replies → next round → archive. Everything else links to GitHub (DD-34).
+- **A lean review manager, not a GitHub client (v1.3).** ScriptedReview builds only the reviewer's loop: requests → open → review (with or without Copilot) → submit with an outcome → follow up on replies → next round → archive. Everything else links to GitHub (DD-34).
 - **One PR open, two views (v1.3).** The side bar has **Reviews** (the inbox) and **Review** (the open PR: about, walk, files, my comments, conversation). The Tour and Changes views fold into Review, so nothing is listed twice (DD-35, DD-36).
-- **Local is mine, GitHub is shared (v1.3).** The record holds what the reviewer has not posted yet, plus links to what they posted. Once a comment is posted, PRWalker shows it from GitHub, so a line never carries two threads for the same comment (DD-38).
+- **Local is mine, GitHub is shared (v1.3).** The record holds what the reviewer has not posted yet, plus links to what they posted. Once a comment is posted, ScriptedReview shows it from GitHub, so a line never carries two threads for the same comment (DD-38).
 - **The LLM drafts and the human posts (v1.3).** Copilot can draft a reply to a GitHub thread. Posting, resolving and submitting are always human actions (DD-39).
 - **One request per refresh (v1.3).** One GraphQL query fills the inbox, including the new-reply flags. Refresh runs on a timer only while the window has focus (DD-37).
-- **Bring your own analyzers (v1.4).** PRWalker runs the tools and rules the team already uses, reads CI results, or imports SARIF. It ships parsers, not binaries (DD-45, DD-47).
+- **Bring your own analyzers (v1.4).** ScriptedReview runs the tools and rules the team already uses, reads CI results, or imports SARIF. It ships parsers, not binaries (DD-45, DD-47).
 - **A finding is shown only where it is provable (v1.4).** Head content on stdin, or a blob check that the working tree or the merge commit equals the head, before a finding is placed on a line. Then the changed-line filter and caps (DD-46, DD-49).
 - **One verdict model for every voice (v1.4).** Analyzer findings use the verdicts, threads, Ask Copilot and submission of issue steps, under their own `sa:` ids and their own controller (DD-49, DD-50).
 
@@ -153,20 +153,20 @@ src/
     index.ts              registerTools(ctx, deps)
     loadPR.ts getDiff.ts startTour.ts editTour.ts reply.ts awaitHuman.ts
   ui/                     (vscode only)
-    gitContent.ts         TextDocumentContentProvider for 'prwalker-git:' + overview doc 'prwalker-doc:'
+    gitContent.ts         TextDocumentContentProvider for 'scriptedreview-git:' + overview doc 'scriptedreview-doc:'
     walker.ts             open step: vscode.diff, reveal, focus thread
     marks.ts              step / other-step / note line marks (border, tint, label) per kind (DD-25)
     comments.ts           two CommentControllers: step threads with action bar; reviewer notes and drafts (edit, delete, undo)
-    changes.ts            changed-line decorations on prwalker-git documents (v1.3: the file list moves into review.ts)
+    changes.ts            changed-line decorations on scriptedreview-git documents (v1.3: the file list moves into review.ts)
     tree.ts               (v1.2) scenario tree; v1.3: replaced by review.ts
     reviews.ts            (v1.2) saved-reviews tree; v1.3: replaced by inbox.ts
     review.ts      (v1.3) "Review" view: About, Walk (sections, steps), Files, My comments, Conversation, Submit
     inbox.ts       (v1.3) "Reviews" view: Needs my review, My reviews, Archive; badge; FileDecorationProvider for new-reply marks
-    conversation.ts(v1.3) CommentController 'prwalker-github': GitHub threads, Post Reply, Resolve, Copilot drafts
+    conversation.ts(v1.3) CommentController 'scriptedreview-github': GitHub threads, Post Reply, Resolve, Copilot drafts
     connection.ts  (v1.3) GitHub connection: server, VS Code account or PAT, Connect/Disconnect, silent token lookup
     refresh.ts     (v1.3) refresh scheduler: focus-aware timer, debounce, after-action refresh, error state
     find.ts        (v1.3) Find… QuickPick: PR number/URL, saved reviews, GitHub search
-    analysis.ts    (v1.4) Run Static Analysis (consent, plan, blob check, runner, GitHub, SARIF import), 'prwalker-analysis' CommentController, finding commands
+    analysis.ts    (v1.4) Run Static Analysis (consent, plan, blob check, runner, GitHub, SARIF import), 'scriptedreview-analysis' CommentController, finding commands
     statusBar.ts          Previous / position / Next items
     commands.ts           navigation, verdicts, ask, notes, check, finish, reviews (open, start over, delete), submit, chat
     submitUi.ts           preview, confirmation and submission flow
@@ -219,17 +219,17 @@ src/
 ### 6.1 Start a review
 
 ```
-User ─ "PRWalker: Review a PR…" (#42, quick)
+User ─ "ScriptedReview: Review a PR…" (#42, quick)
   └─► commands.reviewPR → workbench.action.chat.open({query: playbook(#42, quick), mode:'agent'})
-Agent ─► prwalker_loadPR {pr:"#42"}
-           prSource.parse → git fetch +refs/pull/42/head:refs/prwalker/pr/42 → merge-base
+Agent ─► scriptedreview_loadPR {pr:"#42"}
+           prSource.parse → git fetch +refs/pull/42/head:refs/scriptedreview/pr/42 → merge-base
            → numstat + log → hostMeta (optional) → session.setPr(pr) → format.prSummary
-Agent ─► prwalker_getDiff {file:"src/auth/session.ts"}  (×k)  → format.fileDiff (annotated, paged)
-Agent ─► prwalker_startTour {title, setting:{domain, existingDesign, designChange}, mode, sections}
+Agent ─► scriptedreview_getDiff {file:"src/auth/session.ts"}  (×k)  → format.fileDiff (annotated, paged)
+Agent ─► scriptedreview_startTour {title, setting:{domain, existingDesign, designChange}, mode, sections}
            tourValidate → errors? → return errors (nothing rendered)
                         → ok → session.startTour(tour) → ui reacts: tree, status, overview opened
                              → recordStore.save (debounced, record created)
-Agent ─► prwalker_awaitHuman {waitSeconds:300}   (pending…)
+Agent ─► scriptedreview_awaitHuman {waitSeconds:300}   (pending…)
 ```
 
 ### 6.2 Walk, verdicts and adaptation
@@ -241,8 +241,8 @@ User Alt+M → edit in place → Save → session.modify(s3, text) → verdict '
 User Alt+S → session.setVerdict(s4, skipped)
 User … last step of section 1 judged → session emits sectionDone → waiter resolves
 Agent ◄─ {events:[sectionDone(sec1)], verdicts:[s2 rejected nit, s3 modified, s4 skipped], progress}
-Agent ─► prwalker_editTour {ops:[{op:'withdraw', id:'s7', reason:'user rejects nits'}]}
-Agent ─► prwalker_awaitHuman …
+Agent ─► scriptedreview_editTour {ops:[{op:'withdraw', id:'s7', reason:'user rejects nits'}]}
+Agent ─► scriptedreview_awaitHuman …
 ```
 
 ### 6.3 Ask
@@ -250,11 +250,11 @@ Agent ─► prwalker_awaitHuman …
 ```
 User clicks Ask on s5 (or Alt+Q) → reply box "Is this called concurrently?"
   → session.ask(s5, text) → comment added to thread (author: You) → event 'question' wakes waiter
-Agent ◄─ {events:[question s5 "Is this…"]} → reads code → prwalker_reply {stepId:'s5', body:'…'}
+Agent ◄─ {events:[question s5 "Is this…"]} → reads code → scriptedreview_reply {stepId:'s5', body:'…'}
   → thread shows reply (author: Copilot) → Agent ─► awaitHuman
 ```
 
-If no waiter is pending, the event stays queued. The tree shows **Send to Copilot**, which opens chat with "Call prwalker_awaitHuman with waitSeconds 0 and continue the PRWalker tour." *Since v1.2 (DD-29), Ask, Answer and Check open the chat themselves with `continuePrompt()`; Send to Copilot remains for queued verdicts and comments.*
+If no waiter is pending, the event stays queued. The tree shows **Send to Copilot**, which opens chat with "Call scriptedreview_awaitHuman with waitSeconds 0 and continue the ScriptedReview tour." *Since v1.2 (DD-29), Ask, Answer and Check open the chat themselves with `continuePrompt()`; Send to Copilot remains for queued verdicts and comments.*
 
 ### 6.4 Finish
 
@@ -264,10 +264,10 @@ The last step is judged, so the session emits `tourDone`, and the agent may give
 
 ```
 User Alt+N on line 120 (PR diff)  → InputBox "Is the retry bounded?" → session.addNote(anchor, text) → 'note' event
-Agent ◄─ {events:[note n1 "Is the retry bounded?"]} → reads code → prwalker_reply {stepId:'n1', body:'…'}
+Agent ◄─ {events:[note n1 "Is the retry bounded?"]} → reads code → scriptedreview_reply {stepId:'n1', body:'…'}
 User "Check with Copilot"          → session.requestCheck() → 'check' event with every judged step
 Agent ◄─ {events:[check: 6 items (accepted 3, modified 1, rejected 1, skipped 1)]}
-Agent ─► prwalker_reply {stepId:'s2', body:'Agree with your wording…'} ×n
+Agent ─► scriptedreview_reply {stepId:'s2', body:'Agree with your wording…'} ×n
 ```
 
 ### 6.6 Record and replay
@@ -297,18 +297,18 @@ User "Finish Review" → complete? → finish('complete') → save → clear() �
 User "Close Review" → finish('close') → save → clear()   (no dialog; DD-32)
 User "Search Reviews…" → QuickPick over listReviews (title, PR/branch, commit, status, step titles) → Open
 User selects reviews → Delete Review → one confirmation → close the open one first → deleteReview × n
-User opens PRWalker side bar → Reviews view: reviewStore.listReviews() → In progress / Completed
+User opens ScriptedReview side bar → Reviews view: reviewStore.listReviews() → In progress / Completed
 User clicks a review → loadReview(file, repoRoot) → SHA check → session.loadRecord(rec, 'resume')
   → same record id, verdicts, threads, notes, cursor → open step at cursor → no chat, no events
 User clicks "Ask Copilot" on a step → session.ask() → no agent waiting → open chat with continuePrompt()
-Agent ─► prwalker_awaitHuman {waitSeconds:0} ◄─ question line with step title, anchor and finding text
+Agent ─► scriptedreview_awaitHuman {waitSeconds:0} ◄─ question line with step title, anchor and finding text
 ```
 
 ### 6.6b Own comment on any line (v1.2)
 
 ```
 User "Add my comment" (thread link) / Add Comment (diff title, context menu, Alt+N) / gutter "+"
-  → draft thread on 'prwalker-notes' (contextValue 'draft', reply box "Write your comment…")
+  → draft thread on 'scriptedreview-notes' (contextValue 'draft', reply box "Write your comment…")
   → Save Comment → session.addNote(anchor, text) → note thread (Edit, Delete) replaces the draft
 User Delete → session.deleteNote(id) (undelivered note event dropped) → "Comment deleted" [Undo] → restoreNote
 ```
@@ -328,7 +328,7 @@ User "Submit Review…" → submit.buildPayload(record, lineResolver)   (pure)
 ### 6.8 Refresh the inbox (v1.3)
 
 ```
-Trigger: activation (silent) | view becomes visible | timer every prwalker.github.refreshMinutes while focused
+Trigger: activation (silent) | view becomes visible | timer every scriptedreview.github.refreshMinutes while focused
          | window regains focus after the interval | Refresh button | after Post Reply, Resolve, Submit
 refresh.ts → connection.token({silent:true})  → none? → Reviews: local records only + "Connect to GitHub…" row
           → githubApi.graphql(INBOX, {requested, reviewed, repos, localPrs})   (one request)
@@ -352,7 +352,7 @@ User clicks #57 in Reviews | Find… "#57" | Find… "retry" → GitHub search �
                                no  → session without a review; record created on the first comment or walk
   → Review view appears: About · [Walk with Copilot…] · Files · My comments · Conversation
   → conversation.load(pr): githubApi.graphql(PR_THREADS) → place threads at the pinned head
-       → 'prwalker-github' threads on the diff documents; posted local items are hidden (DD-38)
+       → 'scriptedreview-github' threads on the diff documents; posted local items are hidden (DD-38)
   → About opens the PR page (markdown: title, author, base ← head, description, your earlier reviews)
 ```
 
@@ -389,7 +389,7 @@ User opens #42 → Conversation (5) · 2 new → clicks "● session.ts:88  bob:
 User "Draft reply with Copilot" on thread T → session.queue({kind:'thread', id:'gh:T', path, line, comments ≤ 6, ≤ 400 chars each})
   → agent waiting? no → open chat with continuePrompt()                           (DD-29)
 Agent ─► awaitHuman ◄─ "thread gh:T session.ts:88 — you: 'token reused…' · bob: 'Fixed in 3c4d…'"
-Agent reads code at the head ─► prwalker_reply {stepId:'gh:T', body:'…', assessment:'Fix looks right; test missing'}
+Agent reads code at the head ─► scriptedreview_reply {stepId:'gh:T', body:'…', assessment:'Fix looks right; test missing'}
   → draft comment in T: "Draft by Copilot — not posted" + assessment line; buttons Post · Edit · Discard
 User Edit → Post → REST reply (the human posts; the agent cannot)
 ```
@@ -424,7 +424,7 @@ User "Run Static Analysis…" (Review view row) → first time in this workspace
                      → fetch refs/pull/N/merge → keep files whose blob equals the head's
   → normalise paths → filter (added | diffContext | file) → minLevel → maxPerRule → maxFindings
   → session.setAnalysis(runs, findings, 'replace')   (fingerprints keep earlier verdicts; record created)
-  → 'prwalker-analysis' threads (collapsed) + marks + "Static analysis (12) · 12 pending" group
+  → 'scriptedreview-analysis' threads (collapsed) + marks + "Static analysis (12) · 12 pending" group
 ```
 
 ### 6.16 Judge a finding, ask Copilot (v1.4)
@@ -434,8 +434,8 @@ User clicks "F401 'os' imported but unused" → diff at app.py:3, finding thread
   Accept / Reject (reason) / Modify / Skip  → session.setVerdict('sa:3', …) → no event, no deltas to the agent
   Ask Copilot "Is this import used by a plugin?" → session.ask('sa:3', text) → 'question' event → chat opens if no agent waits (DD-29)
 Agent ─► awaitHuman ◄─ "question sa:3 ruff F401 warning app.py:3 — 'os' imported but unused: Is this import used…"
-Agent ─► prwalker_reply {stepId:'sa:3', body:'…'}  → Copilot message in the finding's thread
-Agent ─► prwalker_getDiff {file:'app.py'} ◄─ diff … then "analysis:" + "sa:3 L3 warning ruff F401 — 'os' imported but unused [pending]"
+Agent ─► scriptedreview_reply {stepId:'sa:3', body:'…'}  → Copilot message in the finding's thread
+Agent ─► scriptedreview_getDiff {file:'app.py'} ◄─ diff … then "analysis:" + "sa:3 L3 warning ruff F401 — 'os' imported but unused [pending]"
 Submit → accepted/modified findings become review comments (with a suggestion block when the fix covers the lines)
 ```
 
@@ -443,26 +443,26 @@ Submit → accepted/modified findings become review comments (with a suggestion 
 
 The extension is packaged as a single `.vsix`: `dist/extension.js` plus `package.json`, the README, and media. It runs in the extension host (local or remote such as WSL/SSH, wherever git and the repo live). It needs the git CLI on PATH, or the `git.path` setting.
 
-*(v1.4)* Static analyzers are not part of the package. They are found in `prwalker.analysis.paths`, the workspace (`node_modules`, `.venv`) or `PATH` of the extension host, so in a remote window (WSL, SSH, container) they must be installed on the remote side, next to git and the repository.
+*(v1.4)* Static analyzers are not part of the package. They are found in `scriptedreview.analysis.paths`, the workspace (`node_modules`, `.venv`) or `PATH` of the extension host, so in a remote window (WSL, SSH, container) they must be installed on the remote side, next to git and the repository.
 
 ## 8. Cross-cutting concepts
 
 - **Contracts:** all cross-module data types live in `core/types.ts`. Tool `inputSchema`s in `package.json` mirror them.
-- **URI scheme:** `prwalker-git:/<posix path>?sha=<sha>&root=<encoded repo root>` serves git content. `prwalker-doc:/overview.md` holds the overview markdown. URIs are always built with `Uri.from`, never by string concatenation of Windows paths.
-- **Error handling:** tools never throw to the LLM. They return `ERROR: <what>. FIX: <how>`. UI errors go through `window.showErrorMessage` with a short message, and details go to the `PRWalker` output channel.
+- **URI scheme:** `scriptedreview-git:/<posix path>?sha=<sha>&root=<encoded repo root>` serves git content. `scriptedreview-doc:/overview.md` holds the overview markdown. URIs are always built with `Uri.from`, never by string concatenation of Windows paths.
+- **Error handling:** tools never throw to the LLM. They return `ERROR: <what>. FIX: <how>`. UI errors go through `window.showErrorMessage` with a short message, and details go to the `ScriptedReview` output channel.
 - **Token economy:** tools return handles and counts. Details are fetched on demand. Each result type has a hard size cap.
 - **Security:**
   - LLM-supplied refs, paths and URLs are validated.
   - The extension never spawns a shell.
-  - Markdown trust is limited to `enabledCommands: ['prwalker.openLocation']`.
+  - Markdown trust is limited to `enabledCommands: ['scriptedreview.openLocation']`.
   - Tokens are stored in SecretStorage. The GitHub token comes from the VS Code session and is never written to a record or to settings.
   - Records contain no tokens and no diff text.
-- **Context keys:** `prwalker.active`, `prwalker.waiting`, `prwalker.hasPendingEvents` and `prwalker.replaying` drive menus and keybindings.
+- **Context keys:** `scriptedreview.active`, `scriptedreview.waiting`, `scriptedreview.hasPendingEvents` and `scriptedreview.replaying` drive menus and keybindings.
 - **Records:** `ReviewRecord` v3 JSON in `<repo>/.pr/<key>/review.json`, next to `review.md`. Written atomically (temp file, then rename). No absolute paths, no tokens, no diff text. v2 records are read and upgraded.
 - **Messages (v1.2):** normal outcomes (complete, finished, saved, deleted) use information messages. Warnings are kept for real problems (stale commits, HEAD mismatch). Modal dialogs are used only for real choices: finishing with open findings, deleting a review, submitting.
-- **Command links:** markdown in comment threads trusts only `ACTION_COMMANDS` and `prwalker.openLocation`.
-- **Settings:** `prwalker.reviewFolder` (default `.pr`, v1.2), `prwalker.limits.{maxSteps,maxIssues,maxQuestions,maxBodyWords,maxContextWords}`, `prwalker.awaitTimeoutSeconds`, `prwalker.maxIdleMinutes`, `prwalker.host` (`auto|github|gitlab|git`), `prwalker.defaultRemote`, `prwalker.diffContextLines`, `prwalker.submitEvent` (`COMMENT|REQUEST_CHANGES|APPROVE`, default `COMMENT`; *v1.3: removed, the outcome is picked at submit with a suggestion*).
-- **Settings (v1.3):** `prwalker.github.server` (default `https://github.com`; a GHES URL such as `https://ghe.example.com`), `prwalker.github.refreshMinutes` (default 5; 0 turns the timer off), `prwalker.github.notifyBadge` (default `true`). There is no token setting.
+- **Command links:** markdown in comment threads trusts only `ACTION_COMMANDS` and `scriptedreview.openLocation`.
+- **Settings:** `scriptedreview.reviewFolder` (default `.pr`, v1.2), `scriptedreview.limits.{maxSteps,maxIssues,maxQuestions,maxBodyWords,maxContextWords}`, `scriptedreview.awaitTimeoutSeconds`, `scriptedreview.maxIdleMinutes`, `scriptedreview.host` (`auto|github|gitlab|git`), `scriptedreview.defaultRemote`, `scriptedreview.diffContextLines`, `scriptedreview.submitEvent` (`COMMENT|REQUEST_CHANGES|APPROVE`, default `COMMENT`; *v1.3: removed, the outcome is picked at submit with a suggestion*).
+- **Settings (v1.3):** `scriptedreview.github.server` (default `https://github.com`; a GHES URL such as `https://ghe.example.com`), `scriptedreview.github.refreshMinutes` (default 5; 0 turns the timer off), `scriptedreview.github.notifyBadge` (default `true`). There is no token setting.
 - **GitHub connection (v1.3, DD-40):**
   - The REST base is `https://api.github.com` for github.com and `<server>/api/v3` for GHES. The GraphQL endpoint is `https://api.github.com/graphql` and `<server>/api/graphql`.
   - The token is looked up in this order: a PAT saved for this server origin in SecretStorage, then a VS Code account session (`github` for github.com, `github-enterprise` when `github-enterprise.uri` equals the server). The scope is `repo`.
@@ -470,16 +470,16 @@ The extension is packaged as a single `.vsix`: `dist/extension.js` plus `package
   - `githubApi` sends the `Authorization` header only to the API origin. URLs from PR bodies or comments are never fetched.
   - The token is redacted from every error and log line.
 - **Network budget (v1.3, DD-37):** one GraphQL request per inbox refresh, one per opened PR's conversation refresh, one per write. When `x-ratelimit-remaining` drops below 10%, the timer pauses until the reset time, and the view says so.
-- **Seen state (v1.3):** `globalState` key `prwalker.seen`, a map from `<server origin>|<owner>/<repo>#<n>|<thread id>` to the time of the newest comment the reviewer has seen. It is per machine and never written to `.pr`. Entries are pruned when a PR is archived and cleaned.
-- **Context keys (v1.3):** `prwalker.hasPr` (a PR is open), `prwalker.hasWalk` (it has a Copilot walk), `prwalker.github.connected`, and `prwalker.canSubmit` (an open GitHub PR whose review has items to post, or which may be approved).
+- **Seen state (v1.3):** `globalState` key `scriptedreview.seen`, a map from `<server origin>|<owner>/<repo>#<n>|<thread id>` to the time of the newest comment the reviewer has seen. It is per machine and never written to `.pr`. Entries are pruned when a PR is archived and cleaned.
+- **Context keys (v1.3):** `scriptedreview.hasPr` (a PR is open), `scriptedreview.hasWalk` (it has a Copilot walk), `scriptedreview.github.connected`, and `scriptedreview.canSubmit` (an open GitHub PR whose review has items to post, or which may be approved).
 - **Records v4 (v1.3):** `tour` is optional (a review without a walk). Each step and note may carry `posted: {commentId, url}`. `submissions[]` replaces `submitted` (a v3 `submitted` is read as one submission). `basedOn: {key}` links a review of the changes since an earlier one. Records of v2 and v3 are read and upgraded.
 - **Untrusted GitHub text (v1.3):** comment bodies by anyone, PR titles and descriptions pass through `sanitizeMarkdown` (DD-33). They are rendered with no trusted commands. Avatars are not loaded. Authors are shown by login.
 - **Analysis (v1.4, DD-46 … DD-50):**
-  - Settings: `prwalker.analysis.tools` (enabled presets, default all), `prwalker.analysis.filter` (`added` | `diffContext` | `file`), `prwalker.analysis.minLevel` (`error` | `warning` | `note`, default `warning`), `prwalker.analysis.maxFindings` (50), `prwalker.analysis.maxPerRule` (5), `prwalker.analysis.timeoutSeconds` (120), `prwalker.analysis.github` (read CI results, default `true`), `prwalker.analysis.pmdRuleset`; machine scope only: `prwalker.analysis.paths` (preset → executable, `.jar`, `.js` or PMD folder) and `prwalker.analysis.custom`.
+  - Settings: `scriptedreview.analysis.tools` (enabled presets, default all), `scriptedreview.analysis.filter` (`added` | `diffContext` | `file`), `scriptedreview.analysis.minLevel` (`error` | `warning` | `note`, default `warning`), `scriptedreview.analysis.maxFindings` (50), `scriptedreview.analysis.maxPerRule` (5), `scriptedreview.analysis.timeoutSeconds` (120), `scriptedreview.analysis.github` (read CI results, default `true`), `scriptedreview.analysis.pmdRuleset`; machine scope only: `scriptedreview.analysis.paths` (preset → executable, `.jar`, `.js` or PMD folder) and `scriptedreview.analysis.custom`.
   - Ids: findings are `sa:<n>`, never reused; walk steps keep their ids, notes are `n<n>`, GitHub threads `gh:<id>`.
-  - Context key: `prwalker.hasAnalysis` (the open review has findings or runs).
-  - Theme colour: `prwalker.analysisAccent`.
-  - Tool output, messages and help links are untrusted (DD-48). The `workspaceState` key `prwalker.analysis.consent` holds the consent per workspace.
+  - Context key: `scriptedreview.hasAnalysis` (the open review has findings or runs).
+  - Theme colour: `scriptedreview.analysisAccent`.
+  - Tool output, messages and help links are untrusted (DD-48). The `workspaceState` key `scriptedreview.analysis.consent` holds the consent per workspace.
 - **UI rules (v1.3, DD-36):** every action has one home and at most one accelerator place. The words are fixed: *review* (mine, local until posted), *walk* (Copilot's guided steps inside a review), *comment* (mine, not posted), *thread* (on GitHub), *post* (send to GitHub, human only), *submit* (post my review with an outcome).
 
 ## 9. Architecture decisions
@@ -492,7 +492,7 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 
 | QR | Scenario | Verification |
 |---|---|---|
-| QR-01 | A cold window runs `PRWalker: Review a PR…` | Bundle size check in the build script, activation event list |
+| QR-01 | A cold window runs `ScriptedReview: Review a PR…` | Bundle size check in the build script, activation event list |
 | QR-02 | The LLM passes `"; rm -rf ."` as a ref | Unit test: the ref is rejected and git is never invoked |
 | QR-04 | A 50-file PR | Unit test: `prSummary` is under 3 KB |
 | QR-05 | A renamed file, a binary file, and a `ü` path | Git-layer tests on a temporary repo |
@@ -506,8 +506,8 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | QR-16 *(v1.3, proposed)* | API economy: 30 PRs in the inbox, 4 of them with 40 threads each | Unit test: one refresh issues exactly one GraphQL request; the timer pauses while the window is unfocused and when the rate limit is low |
 | QR-17 *(v1.3, proposed)* | One home per PR: a PR is requested again after my review, and it also has a local record | Unit test: `inbox.build` puts it once, in Needs my review, with "re-requested (you reviewed @1a2b3c4)" |
 | QR-18 *(v1.3, proposed)* | One thread per comment: a submitted note and its GitHub thread on the same line | Unit test: `conversation.match` links them; integration test: only the GitHub thread is rendered |
-| QR-19 *(v1.3, proposed)* | The LLM cannot post | Unit test: `prwalker_reply` on a `gh:` id creates a draft only; no tool reaches `githubWrite` |
-| QR-20 *(v1.4)* | Analyzers run only when the reviewer asks: a PR file is named `--fix.py`, and a repository sets `prwalker.analysis.custom` in `.vscode/settings.json` | Unit tests: `{files}` gives `./--fix.py`; `.cmd`/`.bat` are refused; no tool handler imports the runner. `package.json` test: `paths` and `custom` are machine-scoped |
+| QR-19 *(v1.3, proposed)* | The LLM cannot post | Unit test: `scriptedreview_reply` on a `gh:` id creates a draft only; no tool reaches `githubWrite` |
+| QR-20 *(v1.4)* | Analyzers run only when the reviewer asks: a PR file is named `--fix.py`, and a repository sets `scriptedreview.analysis.custom` in `.vscode/settings.json` | Unit tests: `{files}` gives `./--fix.py`; `.cmd`/`.bat` are refused; no tool handler imports the runner. `package.json` test: `paths` and `custom` are machine-scoped |
 | QR-21 *(v1.4)* | Findings only on provable lines: the working tree is on another branch, CI ran on a merge commit that differs | Unit tests: the blob check drops differing files; findings outside the changed lines are filtered per mode |
 | QR-22 *(v1.4)* | Noise: a tool reports 400 findings, 200 of them for one rule | Unit test: at most 5 per rule and 50 in total are kept, errors first; the run row counts the rest |
 
@@ -524,7 +524,7 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | The reviewer submits a review by mistake | Preview and modal confirmation. The event defaults to COMMENT. A second submit of the same record asks again |
 | The gutter "+" does not reach the extension on some VS Code versions | The command "Add Comment" (Alt+N) is the reliable path |
 | A record grows with a very large PR | Records hold the tour and the verdicts, not the diff text. The diff is re-read at the pinned SHAs |
-| `.pr` files are committed by accident | PRWalker never commits. The files hold no tokens and no absolute paths. The README explains how to ignore the folder |
+| `.pr` files are committed by accident | ScriptedReview never commits. The files hold no tokens and no absolute paths. The README explains how to ignore the folder |
 | Two windows write the same review | Writes are atomic per file. The last writer wins; the Reviews view refreshes from the file watcher |
 | Command links in comments are not rendered as links on some VS Code version | The same actions exist in the thread title, the status bar, the diff title bar and the palette |
 | Agent, PR or record text carries a `command:` link that would run a trusted action (prompt injection, a cloned `.pr` file) | `sanitizeMarkdown` keeps only http, https and mailto links in untrusted text; only generated links carry `command:` (DD-33) |
@@ -535,7 +535,7 @@ The quality tree corresponds to QR-01 … QR-11 in `requirements.md`. These are 
 | *(v1.3)* A token leaks through a crafted URL or an error message | Origin-locked requests, no fetch of URLs from content, redaction, SecretStorage only (DD-40) |
 | *(v1.3)* Thread lines no longer match after a force push | Threads are placed only when GitHub's head equals the pinned head, or at their original line when the original commit is the pinned head. Otherwise they are listed as outdated and open in a read-only page with Open on GitHub |
 | *(v1.3)* Posted comments cannot be matched back (deleted on GitHub, read-back failed) | The local item stays visible with a "Posted" label and a link, so nothing disappears (DD-38) |
-| *(v1.3)* Overlap with the GitHub Pull Requests extension | PRWalker renders threads only on its own `prwalker-git` documents, never on working-tree files, so the two extensions never show the same thread twice in one editor. The inbox lists only the reviewer's own work |
+| *(v1.3)* Overlap with the GitHub Pull Requests extension | ScriptedReview renders threads only on its own `scriptedreview-git` documents, never on working-tree files, so the two extensions never show the same thread twice in one editor. The inbox lists only the reviewer's own work |
 | *(v1.3)* The scope grows into a full GitHub client | DD-34 lists what is not built; new requests are judged against it |
 | *(v1.4)* A tool's output format changes (ruff, ESLint, Dart JSON) | SARIF where the tool offers it; parsers ignore unknown fields; a parse failure fails only that tool, with its reason; recorded outputs in tests |
 | *(v1.4)* A PR changes a config that a tool executes (`eslint.config.js`, `build.rs`) | Human-only runs and a consent that names those tools (DD-48); stdin mode uses the working tree's config |

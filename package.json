@@ -1,9 +1,10 @@
 {
-  "name": "prwalker",
-  "displayName": "PRWalker",
+  "name": "scriptedreview",
+  "displayName": "ScriptedReview",
   "description": "Let your Copilot agent walk you through a pull request: guided diff tour, inline findings, static-analysis results on changed lines, one-key verdicts, live Q&A.",
-  "version": "1.5.0",
-  "publisher": "prwalker",
+  "version": "1.6.3",
+  "publisher": "thalesomilas",
+  "icon": "media/icon.png",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -31,22 +32,22 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "PRWalker runs git in the workspace."
+      "description": "ScriptedReview runs git in the workspace."
     },
     "virtualWorkspaces": false
   },
   "contributes": {
     "languageModelTools": [
       {
-        "name": "prwalker_loadPR",
-        "toolReferenceName": "prwalkerLoadPR",
-        "displayName": "PRWalker: Load PR",
+        "name": "scriptedreview_loadPR",
+        "toolReferenceName": "scriptedreviewLoadPR",
+        "displayName": "ScriptedReview: Load PR",
         "userDescription": "Fetch a PR/MR or ref range locally (read-only) and summarize changed files.",
         "modelDescription": "Load a pull request (GitHub), merge request (GitLab) or any two git refs from the current workspace repository WITHOUT touching the working tree. Returns PR title/body, commits and a compact changed-file list (status, +/-, binary). Call this first.",
         "canBeReferencedInPrompt": true,
         "icon": "$(git-pull-request)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -72,15 +73,15 @@
         }
       },
       {
-        "name": "prwalker_getDiff",
-        "toolReferenceName": "prwalkerGetDiff",
-        "displayName": "PRWalker: Get file diff",
+        "name": "scriptedreview_getDiff",
+        "toolReferenceName": "scriptedreviewGetDiff",
+        "displayName": "ScriptedReview: Get file diff",
         "userDescription": "Read the diff of one changed file with base/head line numbers.",
         "modelDescription": "Return the unified diff of ONE file of the loaded PR. Each line is formatted 'BASE|HEAD|op text' with 1-based line numbers (blank when absent) — use these HEAD numbers (or BASE for deleted code, side='base') as step anchors. Large diffs are paged: pass the returned cursor to continue.",
         "canBeReferencedInPrompt": true,
         "icon": "$(diff)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -88,7 +89,7 @@
           "properties": {
             "file": {
               "type": "string",
-              "description": "Path from the prwalker_loadPR file list."
+              "description": "Path from the scriptedreview_loadPR file list."
             },
             "context": {
               "type": "number",
@@ -105,15 +106,15 @@
         }
       },
       {
-        "name": "prwalker_startTour",
-        "toolReferenceName": "prwalkerStartTour",
-        "displayName": "PRWalker: Start tour",
+        "name": "scriptedreview_startTour",
+        "toolReferenceName": "scriptedreviewStartTour",
+        "displayName": "ScriptedReview: Start tour",
         "userDescription": "Show the review to the user as a guided walkthrough in the editor.",
-        "modelDescription": "Start the guided walk the human follows in the editor. 'setting' (domain, existingDesign, designChange; short) becomes the overview step. Then sections (acts) of steps (scenes), ordered by data flow and concern, not file order. Kinds: 'context' (explains code, <=60 words), 'issue' (severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical or generated 'files'). Anchor to exact lines from prwalker_getDiff (side 'head' default, 'base' for deleted code). Default caps (ERRORS name the configured ones): <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words. Low-confidence minor/nit issues are rejected: drop them or ask. Skip what linters catch. On ERRORS fix all and call again.",
+        "modelDescription": "Start the guided walk the human follows in the editor. 'setting' (domain, existingDesign, designChange; short) becomes the overview step. Then sections (acts) of steps (scenes), ordered by data flow and concern, not file order. Kinds: 'context' (explains code, <=60 words), 'issue' (severity, confidence, category, why; add evidence file:line and a 'verify' hint), 'question' (only the human knows; question.text + up to 4 options), 'skim' (one step listing mechanical or generated 'files'). Anchor to exact lines from scriptedreview_getDiff (side 'head' default, 'base' for deleted code). Default caps (ERRORS name the configured ones): <=20 steps, <=10 issues, <=3 questions, body <=100 words, title <=12 words. Low-confidence minor/nit issues are rejected: drop them or ask. Skip what linters catch. On ERRORS fix all and call again.",
         "canBeReferencedInPrompt": true,
         "icon": "$(play)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -327,15 +328,15 @@
         }
       },
       {
-        "name": "prwalker_editTour",
-        "toolReferenceName": "prwalkerEditTour",
-        "displayName": "PRWalker: Edit tour",
+        "name": "scriptedreview_editTour",
+        "toolReferenceName": "scriptedreviewEditTour",
+        "displayName": "ScriptedReview: Edit tour",
         "userDescription": "Adapt the running walkthrough (add, update or withdraw steps).",
-        "modelDescription": "Adapt the running tour based on the human's verdicts and answers. ops: {op:'add', afterId?, sectionIndex?, step}, {op:'update', id, patch}, {op:'withdraw', id, reason}. Withdrawn steps stay visible with the reason. Same validation rules as prwalker_startTour.",
+        "modelDescription": "Adapt the running tour based on the human's verdicts and answers. ops: {op:'add', afterId?, sectionIndex?, step}, {op:'update', id, patch}, {op:'withdraw', id, reason}. Withdrawn steps stay visible with the reason. Same validation rules as scriptedreview_startTour.",
         "canBeReferencedInPrompt": true,
         "icon": "$(edit)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -368,7 +369,7 @@
                   },
                   "step": {
                     "type": "object",
-                    "description": "Same shape as a prwalker_startTour step."
+                    "description": "Same shape as a scriptedreview_startTour step."
                   },
                   "patch": {
                     "type": "object",
@@ -387,15 +388,15 @@
         }
       },
       {
-        "name": "prwalker_reply",
-        "toolReferenceName": "prwalkerReply",
-        "displayName": "PRWalker: Reply in thread",
+        "name": "scriptedreview_reply",
+        "toolReferenceName": "scriptedreviewReply",
+        "displayName": "ScriptedReview: Reply in thread",
         "userDescription": "Answer the user's question inside the step's comment thread.",
-        "modelDescription": "Post a short markdown reply (<=120 words; cite file:line) in an editor thread, to answer a 'question', 'note' or 'check' event from prwalker_awaitHuman. A reply to a 'gh:' thread is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub.",
+        "modelDescription": "Post a short markdown reply (<=120 words; cite file:line) in an editor thread, to answer a 'question', 'note' or 'check' event from scriptedreview_awaitHuman. A reply to a 'gh:' thread is only a DRAFT that the reviewer edits and posts; you cannot post to GitHub.",
         "canBeReferencedInPrompt": true,
         "icon": "$(comment)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -420,15 +421,15 @@
         }
       },
       {
-        "name": "prwalker_awaitHuman",
-        "toolReferenceName": "prwalkerAwaitHuman",
-        "displayName": "PRWalker: Wait for reviewer",
+        "name": "scriptedreview_awaitHuman",
+        "toolReferenceName": "scriptedreviewAwaitHuman",
+        "displayName": "ScriptedReview: Wait for reviewer",
         "userDescription": "Wait until you ask a question, finish a section or finish the tour.",
-        "modelDescription": "Wait for the human's next event in the tour. Returns it with the verdict changes since the last call (accepted, modified, rejected+reason, skipped). Adapt the remaining tour with prwalker_editTour: e.g. two 'nit' rejections => withdraw the remaining nits; 'already-handled' => re-check similar steps; never re-argue a rejected item. Every result ends with a 'next:' line that says what to do for its events (question, answer, note, check, thread, sectionDone, tourDone, cancelled, timeout): always follow it. waitSeconds=0 returns the current state at once.",
+        "modelDescription": "Wait for the human's next event in the tour. Returns it with the verdict changes since the last call (accepted, modified, rejected+reason, skipped). Adapt the remaining tour with scriptedreview_editTour: e.g. two 'nit' rejections => withdraw the remaining nits; 'already-handled' => re-check similar steps; never re-argue a rejected item. Every result ends with a 'next:' line that says what to do for its events (question, answer, note, check, thread, sectionDone, tourDone, cancelled, timeout): always follow it. waitSeconds=0 returns the current state at once.",
         "canBeReferencedInPrompt": true,
         "icon": "$(watch)",
         "tags": [
-          "prwalker",
+          "scriptedreview",
           "code-review"
         ],
         "inputSchema": {
@@ -445,22 +446,22 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "prwalker",
-          "title": "PRWalker",
+          "id": "scriptedreview",
+          "title": "ScriptedReview",
           "icon": "$(git-pull-request)"
         }
       ]
     },
     "views": {
-      "prwalker": [
+      "scriptedreview": [
         {
-          "id": "prwalker.review",
+          "id": "scriptedreview.review",
           "name": "Review",
           "icon": "$(git-pull-request)",
-          "when": "prwalker.hasPr"
+          "when": "scriptedreview.hasPr"
         },
         {
-          "id": "prwalker.reviews",
+          "id": "scriptedreview.reviews",
           "name": "Reviews",
           "icon": "$(history)"
         }
@@ -468,1039 +469,1039 @@
     },
     "viewsWelcome": [
       {
-        "view": "prwalker.reviews",
-        "contents": "Review a local branch or a pull request. GitHub is optional: no connection is needed to walk and comment on your branches.\n[Review a Branch or PR…](command:prwalker.find)\nConnect to GitHub to see review requests and to submit reviews.\n[Connect to GitHub…](command:prwalker.connectGitHub)\nReviews you make are saved in .pr.",
-        "when": "!prwalker.github.connected"
+        "view": "scriptedreview.reviews",
+        "contents": "Review a local branch or a pull request. GitHub is optional: no connection is needed to walk and comment on your branches.\n[Review a Branch or PR…](command:scriptedreview.find)\nConnect to GitHub to see review requests and to submit reviews.\n[Connect to GitHub…](command:scriptedreview.connectGitHub)\nReviews you make are saved in .pr.",
+        "when": "!scriptedreview.github.connected"
       }
     ],
     "commands": [
       {
-        "command": "prwalker.reviewPR",
+        "command": "scriptedreview.reviewPR",
         "title": "Review a PR…",
         "icon": "$(git-pull-request)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.next",
+        "command": "scriptedreview.next",
         "title": "Next Step",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(arrow-right)"
       },
       {
-        "command": "prwalker.prev",
+        "command": "scriptedreview.prev",
         "title": "Previous Step",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(arrow-left)"
       },
       {
-        "command": "prwalker.openStep",
+        "command": "scriptedreview.openStep",
         "title": "Open Step",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.accept",
+        "command": "scriptedreview.accept",
         "title": "Accept",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(check)"
       },
       {
-        "command": "prwalker.reject",
+        "command": "scriptedreview.reject",
         "title": "Reject…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(close)"
       },
       {
-        "command": "prwalker.skip",
+        "command": "scriptedreview.skip",
         "title": "Skip",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(circle-slash)"
       },
       {
-        "command": "prwalker.addNote",
+        "command": "scriptedreview.addNote",
         "title": "Add Comment",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(comment)"
       },
       {
-        "command": "prwalker.check",
+        "command": "scriptedreview.check",
         "title": "Check with Copilot",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(checklist)"
       },
       {
-        "command": "prwalker.submitReview",
+        "command": "scriptedreview.submitReview",
         "title": "Submit to GitHub…",
         "icon": "$(cloud-upload)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openChangedFile",
+        "command": "scriptedreview.openChangedFile",
         "title": "Open Changed File",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.ask",
+        "command": "scriptedreview.ask",
         "title": "Ask Copilot…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(comment-discussion)"
       },
       {
-        "command": "prwalker.answer",
+        "command": "scriptedreview.answer",
         "title": "Answer Question…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(reply)"
       },
       {
-        "command": "prwalker.modify",
+        "command": "scriptedreview.modify",
         "title": "Modify…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(edit)"
       },
       {
-        "command": "prwalker.saveEdit",
+        "command": "scriptedreview.saveEdit",
         "title": "Save",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.cancelEdit",
+        "command": "scriptedreview.cancelEdit",
         "title": "Cancel",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.sendToCopilot",
+        "command": "scriptedreview.sendToCopilot",
         "title": "Send to Copilot",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(copilot)"
       },
       {
-        "command": "prwalker.openWorkingFile",
+        "command": "scriptedreview.openWorkingFile",
         "title": "Open Working-Tree File",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(go-to-file)"
       },
       {
-        "command": "prwalker.openLocation",
+        "command": "scriptedreview.openLocation",
         "title": "Open Location",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.setGitLabToken",
+        "command": "scriptedreview.setGitLabToken",
         "title": "Set GitLab Token…",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.finish",
+        "command": "scriptedreview.finish",
         "title": "Finish Review",
         "icon": "$(pass)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.closeReview",
+        "command": "scriptedreview.closeReview",
         "title": "Close",
         "icon": "$(close)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.replayReview",
-        "category": "PRWalker",
+        "command": "scriptedreview.replayReview",
+        "category": "ScriptedReview",
         "title": "Replay from Start",
         "icon": "$(debug-restart)"
       },
       {
-        "command": "prwalker.deleteReview",
-        "category": "PRWalker",
+        "command": "scriptedreview.deleteReview",
+        "category": "ScriptedReview",
         "title": "Delete Review",
         "icon": "$(trash)"
       },
       {
-        "command": "prwalker.openReport",
-        "category": "PRWalker",
+        "command": "scriptedreview.openReport",
+        "category": "ScriptedReview",
         "title": "Open Report",
         "icon": "$(go-to-file)"
       },
       {
-        "command": "prwalker.revealReview",
-        "category": "PRWalker",
+        "command": "scriptedreview.revealReview",
+        "category": "ScriptedReview",
         "title": "Reveal in File Explorer"
       },
       {
-        "command": "prwalker.refreshReviews",
+        "command": "scriptedreview.refreshReviews",
         "title": "Refresh",
         "icon": "$(refresh)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.saveNote",
-        "category": "PRWalker",
+        "command": "scriptedreview.saveNote",
+        "category": "ScriptedReview",
         "title": "Save Comment"
       },
       {
-        "command": "prwalker.cancelDraft",
-        "category": "PRWalker",
+        "command": "scriptedreview.cancelDraft",
+        "category": "ScriptedReview",
         "title": "Cancel"
       },
       {
-        "command": "prwalker.askReply",
-        "category": "PRWalker",
+        "command": "scriptedreview.askReply",
+        "category": "ScriptedReview",
         "title": "Ask Copilot"
       },
       {
-        "command": "prwalker.answerReply",
-        "category": "PRWalker",
+        "command": "scriptedreview.answerReply",
+        "category": "ScriptedReview",
         "title": "Send Answer"
       },
       {
-        "command": "prwalker.editNote",
-        "category": "PRWalker",
+        "command": "scriptedreview.editNote",
+        "category": "ScriptedReview",
         "title": "Edit",
         "icon": "$(edit)"
       },
       {
-        "command": "prwalker.deleteNote",
-        "category": "PRWalker",
+        "command": "scriptedreview.deleteNote",
+        "category": "ScriptedReview",
         "title": "Delete",
         "icon": "$(trash)"
       },
       {
-        "command": "prwalker.saveNoteEdit",
-        "category": "PRWalker",
+        "command": "scriptedreview.saveNoteEdit",
+        "category": "ScriptedReview",
         "title": "Save"
       },
       {
-        "command": "prwalker.cancelNoteEdit",
-        "category": "PRWalker",
+        "command": "scriptedreview.cancelNoteEdit",
+        "category": "ScriptedReview",
         "title": "Cancel"
       },
       {
-        "command": "prwalker.find",
+        "command": "scriptedreview.find",
         "title": "Find…",
         "icon": "$(search)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openPullRequest",
+        "command": "scriptedreview.openPullRequest",
         "title": "Open Pull Request",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openAbout",
+        "command": "scriptedreview.openAbout",
         "title": "About this PR",
         "icon": "$(info)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.walkWithCopilot",
+        "command": "scriptedreview.walkWithCopilot",
         "title": "Walk with Copilot…",
         "icon": "$(sparkle)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.changesSince",
+        "command": "scriptedreview.changesSince",
         "title": "Changes since your review…",
         "icon": "$(history)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.connectGitHub",
+        "command": "scriptedreview.connectGitHub",
         "title": "Connect to GitHub…",
         "icon": "$(github)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.disconnectGitHub",
+        "command": "scriptedreview.disconnectGitHub",
         "title": "Disconnect from GitHub",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openOnGitHub",
+        "command": "scriptedreview.openOnGitHub",
         "title": "Open on GitHub",
         "icon": "$(link-external)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.markAllRead",
+        "command": "scriptedreview.markAllRead",
         "title": "Mark all read",
         "icon": "$(check-all)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.cleanArchive",
+        "command": "scriptedreview.cleanArchive",
         "title": "Clean Archive…",
         "icon": "$(clear-all)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openThread",
+        "command": "scriptedreview.openThread",
         "title": "Open Thread",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.postReply",
+        "command": "scriptedreview.postReply",
         "title": "Post Reply",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.resolveThread",
+        "command": "scriptedreview.resolveThread",
         "title": "Resolve",
         "icon": "$(check)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.unresolveThread",
+        "command": "scriptedreview.unresolveThread",
         "title": "Unresolve",
         "icon": "$(issue-reopened)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.draftReply",
+        "command": "scriptedreview.draftReply",
         "title": "Draft reply with Copilot",
         "icon": "$(sparkle)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.postDraft",
+        "command": "scriptedreview.postDraft",
         "title": "Post",
         "icon": "$(cloud-upload)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.editDraft",
+        "command": "scriptedreview.editDraft",
         "title": "Edit",
         "icon": "$(edit)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.saveDraftEdit",
+        "command": "scriptedreview.saveDraftEdit",
         "title": "Save",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.cancelDraftEdit",
+        "command": "scriptedreview.cancelDraftEdit",
         "title": "Cancel",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.discardDraft",
+        "command": "scriptedreview.discardDraft",
         "title": "Discard",
         "icon": "$(trash)",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.runAnalysis",
+        "command": "scriptedreview.runAnalysis",
         "title": "Run Static Analysis…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(play)"
       },
       {
-        "command": "prwalker.importSarif",
+        "command": "scriptedreview.importSarif",
         "title": "Import SARIF…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(file-code)"
       },
       {
-        "command": "prwalker.clearAnalysis",
+        "command": "scriptedreview.clearAnalysis",
         "title": "Clear Static Analysis",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(clear-all)"
       },
       {
-        "command": "prwalker.acceptAllFindings",
+        "command": "scriptedreview.acceptAllFindings",
         "title": "Accept All",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(check-all)"
       },
       {
-        "command": "prwalker.rejectAllFindings",
+        "command": "scriptedreview.rejectAllFindings",
         "title": "Reject All…",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(close-all)"
       },
       {
-        "command": "prwalker.openFinding",
+        "command": "scriptedreview.openFinding",
         "title": "Open Finding",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       },
       {
-        "command": "prwalker.openRuleDocs",
+        "command": "scriptedreview.openRuleDocs",
         "title": "Open Rule Documentation",
-        "category": "PRWalker",
+        "category": "ScriptedReview",
         "icon": "$(link-external)"
       },
       {
-        "command": "prwalker.resetAnalysisConsent",
+        "command": "scriptedreview.resetAnalysisConsent",
         "title": "Reset Analyzer Consent",
-        "category": "PRWalker"
+        "category": "ScriptedReview"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "prwalker.finish",
-          "when": "view == prwalker.review",
+          "command": "scriptedreview.finish",
+          "when": "view == scriptedreview.review",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.closeReview",
-          "when": "view == prwalker.review",
+          "command": "scriptedreview.closeReview",
+          "when": "view == scriptedreview.review",
           "group": "navigation@2"
         },
         {
-          "command": "prwalker.openReport",
-          "when": "view == prwalker.review",
+          "command": "scriptedreview.openReport",
+          "when": "view == scriptedreview.review",
           "group": "z@1"
         },
         {
-          "command": "prwalker.changesSince",
-          "when": "view == prwalker.review && prwalker.canSubmit",
+          "command": "scriptedreview.changesSince",
+          "when": "view == scriptedreview.review && scriptedreview.canSubmit",
           "group": "z@2"
         },
         {
-          "command": "prwalker.openOnGitHub",
-          "when": "view == prwalker.review && prwalker.canSubmit",
+          "command": "scriptedreview.openOnGitHub",
+          "when": "view == scriptedreview.review && scriptedreview.canSubmit",
           "group": "z@3"
         },
         {
-          "command": "prwalker.find",
-          "when": "view == prwalker.reviews",
+          "command": "scriptedreview.find",
+          "when": "view == scriptedreview.reviews",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.refreshReviews",
-          "when": "view == prwalker.reviews",
+          "command": "scriptedreview.refreshReviews",
+          "when": "view == scriptedreview.reviews",
           "group": "navigation@2"
         },
         {
-          "command": "prwalker.connectGitHub",
-          "when": "view == prwalker.reviews && !prwalker.github.connected",
+          "command": "scriptedreview.connectGitHub",
+          "when": "view == scriptedreview.reviews && !scriptedreview.github.connected",
           "group": "z@1"
         },
         {
-          "command": "prwalker.disconnectGitHub",
-          "when": "view == prwalker.reviews && prwalker.github.connected",
+          "command": "scriptedreview.disconnectGitHub",
+          "when": "view == scriptedreview.reviews && scriptedreview.github.connected",
           "group": "z@2"
         }
       ],
       "view/item/context": [
         {
-          "command": "prwalker.cleanArchive",
-          "when": "view == prwalker.reviews && viewItem == archiveGroup",
+          "command": "scriptedreview.cleanArchive",
+          "when": "view == scriptedreview.reviews && viewItem == archiveGroup",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.openPullRequest",
-          "when": "view == prwalker.reviews && viewItem =~ /\\bitem\\b/",
+          "command": "scriptedreview.openPullRequest",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\bitem\\b/",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.openReport",
-          "when": "view == prwalker.reviews && viewItem =~ /\\blocal\\b/",
+          "command": "scriptedreview.openReport",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\blocal\\b/",
           "group": "navigation@2"
         },
         {
-          "command": "prwalker.replayReview",
-          "when": "view == prwalker.reviews && viewItem =~ /\\blocal\\b/",
+          "command": "scriptedreview.replayReview",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\blocal\\b/",
           "group": "navigation@3"
         },
         {
-          "command": "prwalker.revealReview",
-          "when": "view == prwalker.reviews && viewItem =~ /\\blocal\\b/",
+          "command": "scriptedreview.revealReview",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\blocal\\b/",
           "group": "reveal@1"
         },
         {
-          "command": "prwalker.openOnGitHub",
-          "when": "view == prwalker.reviews && viewItem =~ /\\bpr\\b/",
+          "command": "scriptedreview.openOnGitHub",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\bpr\\b/",
           "group": "github@1"
         },
         {
-          "command": "prwalker.markAllRead",
-          "when": "view == prwalker.reviews && viewItem =~ /\\bnew\\b/",
+          "command": "scriptedreview.markAllRead",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\bnew\\b/",
           "group": "github@2"
         },
         {
-          "command": "prwalker.deleteReview",
-          "when": "view == prwalker.reviews && viewItem =~ /\\blocal\\b/",
+          "command": "scriptedreview.deleteReview",
+          "when": "view == scriptedreview.reviews && viewItem =~ /\\blocal\\b/",
           "group": "danger@1"
         },
         {
-          "command": "prwalker.sendToCopilot",
-          "when": "view == prwalker.review && viewItem == walk && prwalker.hasPendingEvents && !prwalker.waiting",
+          "command": "scriptedreview.sendToCopilot",
+          "when": "view == scriptedreview.review && viewItem == walk && scriptedreview.hasPendingEvents && !scriptedreview.waiting",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.check",
-          "when": "view == prwalker.review && viewItem == walk",
+          "command": "scriptedreview.check",
+          "when": "view == scriptedreview.review && viewItem == walk",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.markAllRead",
-          "when": "view == prwalker.review && viewItem =~ /\\bconversation\\b/ && viewItem =~ /\\bnew\\b/",
+          "command": "scriptedreview.markAllRead",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bconversation\\b/ && viewItem =~ /\\bnew\\b/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.resolveThread",
-          "when": "view == prwalker.review && viewItem =~ /\\bthread\\b/ && viewItem =~ /\\bopen\\b/",
+          "command": "scriptedreview.resolveThread",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bthread\\b/ && viewItem =~ /\\bopen\\b/",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.unresolveThread",
-          "when": "view == prwalker.review && viewItem =~ /\\bthread\\b/ && viewItem =~ /\\bresolved\\b/",
+          "command": "scriptedreview.unresolveThread",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bthread\\b/ && viewItem =~ /\\bresolved\\b/",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.draftReply",
-          "when": "view == prwalker.review && viewItem =~ /\\bthread\\b/",
+          "command": "scriptedreview.draftReply",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bthread\\b/",
           "group": "navigation@2"
         },
         {
-          "command": "prwalker.runAnalysis",
-          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/",
+          "command": "scriptedreview.runAnalysis",
+          "when": "view == scriptedreview.review && viewItem =~ /\\banalysis\\b/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.importSarif",
-          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/",
+          "command": "scriptedreview.importSarif",
+          "when": "view == scriptedreview.review && viewItem =~ /\\banalysis\\b/",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.clearAnalysis",
-          "when": "view == prwalker.review && viewItem =~ /\\banalysis\\b/ && viewItem =~ /\\bhasRuns\\b/",
+          "command": "scriptedreview.clearAnalysis",
+          "when": "view == scriptedreview.review && viewItem =~ /\\banalysis\\b/ && viewItem =~ /\\bhasRuns\\b/",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.acceptAllFindings",
-          "when": "view == prwalker.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
+          "command": "scriptedreview.acceptAllFindings",
+          "when": "view == scriptedreview.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.rejectAllFindings",
-          "when": "view == prwalker.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
+          "command": "scriptedreview.rejectAllFindings",
+          "when": "view == scriptedreview.review && viewItem =~ /\\banalysisTool\\b/ && viewItem =~ /\\bpending\\b/",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.accept",
-          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "command": "scriptedreview.accept",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bfinding\\b/",
           "group": "verdict@1"
         },
         {
-          "command": "prwalker.reject",
-          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "command": "scriptedreview.reject",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bfinding\\b/",
           "group": "verdict@2"
         },
         {
-          "command": "prwalker.skip",
-          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/",
+          "command": "scriptedreview.skip",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bfinding\\b/",
           "group": "verdict@3"
         },
         {
-          "command": "prwalker.openRuleDocs",
-          "when": "view == prwalker.review && viewItem =~ /\\bfinding\\b/ && viewItem =~ /\\bdocs\\b/",
+          "command": "scriptedreview.openRuleDocs",
+          "when": "view == scriptedreview.review && viewItem =~ /\\bfinding\\b/ && viewItem =~ /\\bdocs\\b/",
           "group": "docs@1"
         }
       ],
       "comments/commentThread/title": [
         {
-          "command": "prwalker.accept",
-          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "command": "scriptedreview.accept",
+          "when": "commentController == scriptedreview && commentThread =~ /issue/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.reject",
-          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "command": "scriptedreview.reject",
+          "when": "commentController == scriptedreview && commentThread =~ /issue/",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.modify",
-          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "command": "scriptedreview.modify",
+          "when": "commentController == scriptedreview && commentThread =~ /issue/",
           "group": "inline@3"
         },
         {
-          "command": "prwalker.skip",
-          "when": "commentController == prwalker && commentThread =~ /issue/",
+          "command": "scriptedreview.skip",
+          "when": "commentController == scriptedreview && commentThread =~ /issue/",
           "group": "inline@4"
         },
         {
-          "command": "prwalker.ask",
-          "when": "commentController == prwalker && commentThread =~ /context/",
+          "command": "scriptedreview.ask",
+          "when": "commentController == scriptedreview && commentThread =~ /context/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.answer",
-          "when": "commentController == prwalker && commentThread =~ /question/",
+          "command": "scriptedreview.answer",
+          "when": "commentController == scriptedreview && commentThread =~ /question/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.resolveThread",
-          "when": "commentController == prwalker-github && commentThread == ghOpen",
+          "command": "scriptedreview.resolveThread",
+          "when": "commentController == scriptedreview-github && commentThread == ghOpen",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.unresolveThread",
-          "when": "commentController == prwalker-github && commentThread == ghResolved",
+          "command": "scriptedreview.unresolveThread",
+          "when": "commentController == scriptedreview-github && commentThread == ghResolved",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.accept",
-          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "command": "scriptedreview.accept",
+          "when": "commentController == scriptedreview-analysis && commentThread =~ /^finding/",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.reject",
-          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "command": "scriptedreview.reject",
+          "when": "commentController == scriptedreview-analysis && commentThread =~ /^finding/",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.modify",
-          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "command": "scriptedreview.modify",
+          "when": "commentController == scriptedreview-analysis && commentThread =~ /^finding/",
           "group": "inline@3"
         },
         {
-          "command": "prwalker.skip",
-          "when": "commentController == prwalker-analysis && commentThread =~ /^finding/",
+          "command": "scriptedreview.skip",
+          "when": "commentController == scriptedreview-analysis && commentThread =~ /^finding/",
           "group": "inline@4"
         },
         {
-          "command": "prwalker.openRuleDocs",
-          "when": "commentController == prwalker-analysis && commentThread =~ /\\bdocs\\b/",
+          "command": "scriptedreview.openRuleDocs",
+          "when": "commentController == scriptedreview-analysis && commentThread =~ /\\bdocs\\b/",
           "group": "inline@5"
         }
       ],
       "comments/commentThread/context": [
         {
-          "command": "prwalker.saveNote",
-          "when": "commentController == prwalker-notes && commentThread != note",
+          "command": "scriptedreview.saveNote",
+          "when": "commentController == scriptedreview-notes && commentThread != note",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.cancelDraft",
-          "when": "commentController == prwalker-notes && commentThread != note",
+          "command": "scriptedreview.cancelDraft",
+          "when": "commentController == scriptedreview-notes && commentThread != note",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.askReply",
-          "when": "commentController == prwalker && commentThread != question",
+          "command": "scriptedreview.askReply",
+          "when": "commentController == scriptedreview && commentThread != question",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.askReply",
-          "when": "commentController == prwalker-notes && commentThread == note",
+          "command": "scriptedreview.askReply",
+          "when": "commentController == scriptedreview-notes && commentThread == note",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.answerReply",
-          "when": "commentController == prwalker && commentThread == question",
+          "command": "scriptedreview.answerReply",
+          "when": "commentController == scriptedreview && commentThread == question",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.postReply",
-          "when": "commentController == prwalker-github",
+          "command": "scriptedreview.postReply",
+          "when": "commentController == scriptedreview-github",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.askReply",
-          "when": "commentController == prwalker-analysis",
+          "command": "scriptedreview.askReply",
+          "when": "commentController == scriptedreview-analysis",
           "group": "inline@1"
         }
       ],
       "comments/comment/title": [
         {
-          "command": "prwalker.editNote",
-          "when": "commentController == prwalker-notes && comment == note",
+          "command": "scriptedreview.editNote",
+          "when": "commentController == scriptedreview-notes && comment == note",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.deleteNote",
-          "when": "commentController == prwalker-notes && comment == note",
+          "command": "scriptedreview.deleteNote",
+          "when": "commentController == scriptedreview-notes && comment == note",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.postDraft",
-          "when": "commentController == prwalker-github && comment == ghDraft",
+          "command": "scriptedreview.postDraft",
+          "when": "commentController == scriptedreview-github && comment == ghDraft",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.editDraft",
-          "when": "commentController == prwalker-github && comment == ghDraft",
+          "command": "scriptedreview.editDraft",
+          "when": "commentController == scriptedreview-github && comment == ghDraft",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.discardDraft",
-          "when": "commentController == prwalker-github && comment == ghDraft",
+          "command": "scriptedreview.discardDraft",
+          "when": "commentController == scriptedreview-github && comment == ghDraft",
           "group": "inline@3"
         }
       ],
       "comments/comment/context": [
         {
-          "command": "prwalker.saveEdit",
-          "when": "commentController == prwalker && comment == editing",
+          "command": "scriptedreview.saveEdit",
+          "when": "commentController == scriptedreview && comment == editing",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.cancelEdit",
-          "when": "commentController == prwalker && comment == editing",
+          "command": "scriptedreview.cancelEdit",
+          "when": "commentController == scriptedreview && comment == editing",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.saveNoteEdit",
-          "when": "commentController == prwalker-notes && comment == noteEditing",
+          "command": "scriptedreview.saveNoteEdit",
+          "when": "commentController == scriptedreview-notes && comment == noteEditing",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.cancelNoteEdit",
-          "when": "commentController == prwalker-notes && comment == noteEditing",
+          "command": "scriptedreview.cancelNoteEdit",
+          "when": "commentController == scriptedreview-notes && comment == noteEditing",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.saveDraftEdit",
-          "when": "commentController == prwalker-github && comment == ghDraftEditing",
+          "command": "scriptedreview.saveDraftEdit",
+          "when": "commentController == scriptedreview-github && comment == ghDraftEditing",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.cancelDraftEdit",
-          "when": "commentController == prwalker-github && comment == ghDraftEditing",
+          "command": "scriptedreview.cancelDraftEdit",
+          "when": "commentController == scriptedreview-github && comment == ghDraftEditing",
           "group": "inline@2"
         },
         {
-          "command": "prwalker.saveEdit",
-          "when": "commentController == prwalker-analysis && comment == editing",
+          "command": "scriptedreview.saveEdit",
+          "when": "commentController == scriptedreview-analysis && comment == editing",
           "group": "inline@1"
         },
         {
-          "command": "prwalker.cancelEdit",
-          "when": "commentController == prwalker-analysis && comment == editing",
+          "command": "scriptedreview.cancelEdit",
+          "when": "commentController == scriptedreview-analysis && comment == editing",
           "group": "inline@2"
         }
       ],
       "editor/title": [
         {
-          "command": "prwalker.prev",
-          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "command": "scriptedreview.prev",
+          "when": "scriptedreview.active && resourceScheme == scriptedreview-git",
           "group": "navigation@1"
         },
         {
-          "command": "prwalker.next",
-          "when": "prwalker.active && resourceScheme == prwalker-git",
+          "command": "scriptedreview.next",
+          "when": "scriptedreview.active && resourceScheme == scriptedreview-git",
           "group": "navigation@2"
         },
         {
-          "command": "prwalker.addNote",
-          "when": "prwalker.hasPr && resourceScheme == prwalker-git",
+          "command": "scriptedreview.addNote",
+          "when": "scriptedreview.hasPr && resourceScheme == scriptedreview-git",
           "group": "navigation@3"
         },
         {
-          "command": "prwalker.finish",
-          "when": "prwalker.hasPr && resourceScheme == prwalker-git",
+          "command": "scriptedreview.finish",
+          "when": "scriptedreview.hasPr && resourceScheme == scriptedreview-git",
           "group": "navigation@4"
         },
         {
-          "command": "prwalker.openWorkingFile",
-          "when": "prwalker.hasPr && resourceScheme == prwalker-git",
+          "command": "scriptedreview.openWorkingFile",
+          "when": "scriptedreview.hasPr && resourceScheme == scriptedreview-git",
           "group": "navigation@5"
         }
       ],
       "editor/context": [
         {
-          "command": "prwalker.addNote",
-          "when": "prwalker.hasPr && resourceScheme == prwalker-git",
-          "group": "prwalker@1"
+          "command": "scriptedreview.addNote",
+          "when": "scriptedreview.hasPr && resourceScheme == scriptedreview-git",
+          "group": "scriptedreview@1"
         }
       ],
       "commandPalette": [
         {
-          "command": "prwalker.openStep",
+          "command": "scriptedreview.openStep",
           "when": "false"
         },
         {
-          "command": "prwalker.openLocation",
+          "command": "scriptedreview.openLocation",
           "when": "false"
         },
         {
-          "command": "prwalker.openChangedFile",
+          "command": "scriptedreview.openChangedFile",
           "when": "false"
         },
         {
-          "command": "prwalker.saveEdit",
+          "command": "scriptedreview.saveEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.cancelEdit",
+          "command": "scriptedreview.cancelEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.saveNote",
+          "command": "scriptedreview.saveNote",
           "when": "false"
         },
         {
-          "command": "prwalker.cancelDraft",
+          "command": "scriptedreview.cancelDraft",
           "when": "false"
         },
         {
-          "command": "prwalker.askReply",
+          "command": "scriptedreview.askReply",
           "when": "false"
         },
         {
-          "command": "prwalker.answerReply",
+          "command": "scriptedreview.answerReply",
           "when": "false"
         },
         {
-          "command": "prwalker.editNote",
+          "command": "scriptedreview.editNote",
           "when": "false"
         },
         {
-          "command": "prwalker.deleteNote",
+          "command": "scriptedreview.deleteNote",
           "when": "false"
         },
         {
-          "command": "prwalker.saveNoteEdit",
+          "command": "scriptedreview.saveNoteEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.cancelNoteEdit",
+          "command": "scriptedreview.cancelNoteEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.replayReview",
+          "command": "scriptedreview.replayReview",
           "when": "false"
         },
         {
-          "command": "prwalker.deleteReview",
+          "command": "scriptedreview.deleteReview",
           "when": "false"
         },
         {
-          "command": "prwalker.refreshReviews",
+          "command": "scriptedreview.refreshReviews",
           "when": "false"
         },
         {
-          "command": "prwalker.openPullRequest",
+          "command": "scriptedreview.openPullRequest",
           "when": "false"
         },
         {
-          "command": "prwalker.openAbout",
+          "command": "scriptedreview.openAbout",
           "when": "false"
         },
         {
-          "command": "prwalker.openThread",
+          "command": "scriptedreview.openThread",
           "when": "false"
         },
         {
-          "command": "prwalker.postReply",
+          "command": "scriptedreview.postReply",
           "when": "false"
         },
         {
-          "command": "prwalker.resolveThread",
+          "command": "scriptedreview.resolveThread",
           "when": "false"
         },
         {
-          "command": "prwalker.unresolveThread",
+          "command": "scriptedreview.unresolveThread",
           "when": "false"
         },
         {
-          "command": "prwalker.draftReply",
+          "command": "scriptedreview.draftReply",
           "when": "false"
         },
         {
-          "command": "prwalker.postDraft",
+          "command": "scriptedreview.postDraft",
           "when": "false"
         },
         {
-          "command": "prwalker.editDraft",
+          "command": "scriptedreview.editDraft",
           "when": "false"
         },
         {
-          "command": "prwalker.saveDraftEdit",
+          "command": "scriptedreview.saveDraftEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.cancelDraftEdit",
+          "command": "scriptedreview.cancelDraftEdit",
           "when": "false"
         },
         {
-          "command": "prwalker.discardDraft",
+          "command": "scriptedreview.discardDraft",
           "when": "false"
         },
         {
-          "command": "prwalker.markAllRead",
+          "command": "scriptedreview.markAllRead",
           "when": "false"
         },
         {
-          "command": "prwalker.cleanArchive",
+          "command": "scriptedreview.cleanArchive",
           "when": "false"
         },
         {
-          "command": "prwalker.next",
-          "when": "prwalker.active"
+          "command": "scriptedreview.next",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.prev",
-          "when": "prwalker.active"
+          "command": "scriptedreview.prev",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.accept",
-          "when": "prwalker.active"
+          "command": "scriptedreview.accept",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.reject",
-          "when": "prwalker.active"
+          "command": "scriptedreview.reject",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.skip",
-          "when": "prwalker.active"
+          "command": "scriptedreview.skip",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.modify",
-          "when": "prwalker.active"
+          "command": "scriptedreview.modify",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.addNote",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.addNote",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.check",
-          "when": "prwalker.active"
+          "command": "scriptedreview.check",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.submitReview",
-          "when": "prwalker.canSubmit"
+          "command": "scriptedreview.submitReview",
+          "when": "scriptedreview.canSubmit"
         },
         {
-          "command": "prwalker.ask",
-          "when": "prwalker.active"
+          "command": "scriptedreview.ask",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.answer",
-          "when": "prwalker.active"
+          "command": "scriptedreview.answer",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.sendToCopilot",
-          "when": "prwalker.active"
+          "command": "scriptedreview.sendToCopilot",
+          "when": "scriptedreview.active"
         },
         {
-          "command": "prwalker.finish",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.finish",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.closeReview",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.closeReview",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.openReport",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.openReport",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.revealReview",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.revealReview",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.openWorkingFile",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.openWorkingFile",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.walkWithCopilot",
-          "when": "prwalker.hasPr && !prwalker.hasWalk"
+          "command": "scriptedreview.walkWithCopilot",
+          "when": "scriptedreview.hasPr && !scriptedreview.hasWalk"
         },
         {
-          "command": "prwalker.changesSince",
-          "when": "prwalker.canSubmit"
+          "command": "scriptedreview.changesSince",
+          "when": "scriptedreview.canSubmit"
         },
         {
-          "command": "prwalker.openOnGitHub",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.openOnGitHub",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.connectGitHub",
-          "when": "!prwalker.github.connected"
+          "command": "scriptedreview.connectGitHub",
+          "when": "!scriptedreview.github.connected"
         },
         {
-          "command": "prwalker.disconnectGitHub",
-          "when": "prwalker.github.connected"
+          "command": "scriptedreview.disconnectGitHub",
+          "when": "scriptedreview.github.connected"
         },
         {
-          "command": "prwalker.find",
+          "command": "scriptedreview.find",
           "when": "true"
         },
         {
-          "command": "prwalker.reviewPR",
+          "command": "scriptedreview.reviewPR",
           "when": "true"
         },
         {
-          "command": "prwalker.setGitLabToken",
+          "command": "scriptedreview.setGitLabToken",
           "when": "true"
         },
         {
-          "command": "prwalker.runAnalysis",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.runAnalysis",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.importSarif",
-          "when": "prwalker.hasPr"
+          "command": "scriptedreview.importSarif",
+          "when": "scriptedreview.hasPr"
         },
         {
-          "command": "prwalker.clearAnalysis",
-          "when": "prwalker.hasAnalysis"
+          "command": "scriptedreview.clearAnalysis",
+          "when": "scriptedreview.hasAnalysis"
         },
         {
-          "command": "prwalker.acceptAllFindings",
+          "command": "scriptedreview.acceptAllFindings",
           "when": "false"
         },
         {
-          "command": "prwalker.rejectAllFindings",
+          "command": "scriptedreview.rejectAllFindings",
           "when": "false"
         },
         {
-          "command": "prwalker.openFinding",
+          "command": "scriptedreview.openFinding",
           "when": "false"
         },
         {
-          "command": "prwalker.openRuleDocs",
+          "command": "scriptedreview.openRuleDocs",
           "when": "false"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "prwalker.next",
+        "command": "scriptedreview.next",
         "key": "alt+]",
-        "when": "prwalker.active"
+        "when": "scriptedreview.active"
       },
       {
-        "command": "prwalker.prev",
+        "command": "scriptedreview.prev",
         "key": "alt+[",
-        "when": "prwalker.active"
+        "when": "scriptedreview.active"
       },
       {
-        "command": "prwalker.accept",
+        "command": "scriptedreview.accept",
         "key": "alt+a",
-        "when": "prwalker.active && !inputFocus"
+        "when": "scriptedreview.active && !inputFocus"
       },
       {
-        "command": "prwalker.reject",
+        "command": "scriptedreview.reject",
         "key": "alt+r",
-        "when": "prwalker.active && !inputFocus"
+        "when": "scriptedreview.active && !inputFocus"
       },
       {
-        "command": "prwalker.skip",
+        "command": "scriptedreview.skip",
         "key": "alt+s",
-        "when": "prwalker.active && !inputFocus"
+        "when": "scriptedreview.active && !inputFocus"
       },
       {
-        "command": "prwalker.modify",
+        "command": "scriptedreview.modify",
         "key": "alt+m",
-        "when": "prwalker.active && !inputFocus"
+        "when": "scriptedreview.active && !inputFocus"
       },
       {
-        "command": "prwalker.addNote",
+        "command": "scriptedreview.addNote",
         "key": "alt+n",
-        "when": "prwalker.hasPr && !inputFocus"
+        "when": "scriptedreview.hasPr && !inputFocus"
       },
       {
-        "command": "prwalker.ask",
+        "command": "scriptedreview.ask",
         "key": "alt+q",
-        "when": "prwalker.active && !inputFocus"
+        "when": "scriptedreview.active && !inputFocus"
       }
     ],
     "configuration": {
-      "title": "PRWalker",
+      "title": "ScriptedReview",
       "properties": {
-        "prwalker.host": {
+        "scriptedreview.host": {
           "type": "string",
           "enum": [
             "auto",
@@ -1511,82 +1512,82 @@
           "default": "auto",
           "description": "How to interpret PR numbers. 'auto' detects from the URL or remote."
         },
-        "prwalker.defaultRemote": {
+        "scriptedreview.defaultRemote": {
           "type": "string",
           "default": "origin",
           "description": "Remote used to fetch PRs/MRs when not given."
         },
-        "prwalker.fetchMetadata": {
+        "scriptedreview.fetchMetadata": {
           "type": "boolean",
           "default": true,
           "description": "Fetch PR/MR title and description from GitHub/GitLab REST (optional)."
         },
-        "prwalker.gitlabApiUrl": {
+        "scriptedreview.gitlabApiUrl": {
           "type": "string",
           "default": "",
           "description": "GitLab API base URL, e.g. https://gitlab.example.com/api/v4. Empty: derived from the remote."
         },
-        "prwalker.awaitTimeoutSeconds": {
+        "scriptedreview.awaitTimeoutSeconds": {
           "type": "number",
           "default": 300,
           "minimum": 10,
           "maximum": 1800,
-          "description": "Default wait of prwalker_awaitHuman."
+          "description": "Default wait of scriptedreview_awaitHuman."
         },
-        "prwalker.maxIdleMinutes": {
+        "scriptedreview.maxIdleMinutes": {
           "type": "number",
           "default": 15,
           "minimum": 0,
-          "description": "After this many minutes without any PRWalker action, Copilot is told to stop waiting (Send to Copilot resumes). 0 = keep waiting forever."
+          "description": "After this many minutes without any ScriptedReview action, Copilot is told to stop waiting (Send to Copilot resumes). 0 = keep waiting forever."
         },
-        "prwalker.diffContextLines": {
+        "scriptedreview.diffContextLines": {
           "type": "number",
           "default": 3,
           "minimum": 0,
           "maximum": 20
         },
-        "prwalker.limits.maxSteps": {
+        "scriptedreview.limits.maxSteps": {
           "type": "number",
           "default": 20
         },
-        "prwalker.limits.maxIssues": {
+        "scriptedreview.limits.maxIssues": {
           "type": "number",
           "default": 10
         },
-        "prwalker.limits.maxQuestions": {
+        "scriptedreview.limits.maxQuestions": {
           "type": "number",
           "default": 3
         },
-        "prwalker.limits.maxBodyWords": {
+        "scriptedreview.limits.maxBodyWords": {
           "type": "number",
           "default": 100
         },
-        "prwalker.limits.maxContextWords": {
+        "scriptedreview.limits.maxContextWords": {
           "type": "number",
           "default": 60
         },
-        "prwalker.reviewFolder": {
+        "scriptedreview.reviewFolder": {
           "type": "string",
           "default": ".pr",
           "description": "Folder under the repository root where reviews are saved (a review.json and a review.md per review). Absolute paths and \"..\" are ignored."
         },
-        "prwalker.github.server": {
+        "scriptedreview.github.server": {
           "type": "string",
           "default": "https://github.com",
           "description": "GitHub server for the Reviews view and for posting. Use https://github.com, or the address of a GitHub Enterprise Server such as https://ghe.example.com."
         },
-        "prwalker.github.refreshMinutes": {
+        "scriptedreview.github.refreshMinutes": {
           "type": "number",
           "default": 5,
           "minimum": 0,
           "description": "How often the Reviews view checks GitHub while the window has focus, in minutes. 0 turns the timer off (Refresh still works)."
         },
-        "prwalker.github.notifyBadge": {
+        "scriptedreview.github.notifyBadge": {
           "type": "boolean",
           "default": true,
-          "description": "Show the number of review requests and new replies as a badge on the PRWalker icon."
+          "description": "Show the number of review requests and new replies as a badge on the ScriptedReview icon."
         },
-        "prwalker.analysis.tools": {
+        "scriptedreview.analysis.tools": {
           "type": "array",
           "items": {
             "type": "string",
@@ -1617,9 +1618,9 @@
             "dart",
             "semgrep"
           ],
-          "markdownDescription": "Built-in analyzers that **Run Static Analysis** may use. An analyzer runs only when the PR changes files it handles, its config file exists (if it needs one) and it is installed. PRWalker bundles no analyzer."
+          "markdownDescription": "Built-in analyzers that **Run Static Analysis** may use. An analyzer runs only when the PR changes files it handles, its config file exists (if it needs one) and it is installed. ScriptedReview bundles no analyzer."
         },
-        "prwalker.analysis.filter": {
+        "scriptedreview.analysis.filter": {
           "type": "string",
           "enum": [
             "added",
@@ -1634,7 +1635,7 @@
           ],
           "description": "Which findings of a changed file are shown."
         },
-        "prwalker.analysis.minLevel": {
+        "scriptedreview.analysis.minLevel": {
           "type": "string",
           "enum": [
             "error",
@@ -1644,38 +1645,38 @@
           "default": "warning",
           "description": "Lowest level of finding that is shown."
         },
-        "prwalker.analysis.maxFindings": {
+        "scriptedreview.analysis.maxFindings": {
           "type": "number",
           "default": 50,
           "minimum": 1,
           "maximum": 500,
           "description": "Most findings kept per review, errors first."
         },
-        "prwalker.analysis.maxPerRule": {
+        "scriptedreview.analysis.maxPerRule": {
           "type": "number",
           "default": 5,
           "minimum": 1,
           "maximum": 100,
           "description": "Most findings kept per tool and rule."
         },
-        "prwalker.analysis.timeoutSeconds": {
+        "scriptedreview.analysis.timeoutSeconds": {
           "type": "number",
           "default": 120,
           "minimum": 5,
           "maximum": 1800,
           "description": "Time limit for one analyzer run."
         },
-        "prwalker.analysis.github": {
+        "scriptedreview.analysis.github": {
           "type": "boolean",
           "default": true,
           "description": "Also read the results CI already produced on GitHub (check-run annotations and code-scanning alerts) when Run Static Analysis runs on a GitHub PR."
         },
-        "prwalker.analysis.pmdRuleset": {
+        "scriptedreview.analysis.pmdRuleset": {
           "type": "string",
           "default": "rulesets/java/quickstart.xml",
           "description": "PMD ruleset passed with -R."
         },
-        "prwalker.analysis.paths": {
+        "scriptedreview.analysis.paths": {
           "type": "object",
           "scope": "machine",
           "default": {},
@@ -1684,7 +1685,7 @@
           },
           "markdownDescription": "Where an analyzer is installed, by name (for example `{\"ruff\": \"C:/tools/ruff.exe\", \"checkstyle\": \"C:/tools/checkstyle-10-all.jar\", \"pmd\": \"C:/tools/pmd-bin-7\"}`). A `.jar` runs with `java -jar`, a `.js` file with Node, a PMD folder with `java -cp <folder>/lib/*`. `.cmd`, `.bat` and `.ps1` files are never run. User settings only."
         },
-        "prwalker.analysis.custom": {
+        "scriptedreview.analysis.custom": {
           "type": "array",
           "scope": "machine",
           "default": [],
@@ -1756,7 +1757,7 @@
     },
     "colors": [
       {
-        "id": "prwalker.issueAccent",
+        "id": "scriptedreview.issueAccent",
         "description": "Accent of issue steps in the diff.",
         "defaults": {
           "dark": "#f0a030",
@@ -1765,7 +1766,7 @@
         }
       },
       {
-        "id": "prwalker.contextAccent",
+        "id": "scriptedreview.contextAccent",
         "description": "Accent of context steps in the diff.",
         "defaults": {
           "dark": "#4aa3ff",
@@ -1774,7 +1775,7 @@
         }
       },
       {
-        "id": "prwalker.questionAccent",
+        "id": "scriptedreview.questionAccent",
         "description": "Accent of question steps in the diff.",
         "defaults": {
           "dark": "#c586c0",
@@ -1783,7 +1784,7 @@
         }
       },
       {
-        "id": "prwalker.noteAccent",
+        "id": "scriptedreview.noteAccent",
         "description": "Accent of the reviewer's own comments in the diff.",
         "defaults": {
           "dark": "#e2c541",
@@ -1792,7 +1793,7 @@
         }
       },
       {
-        "id": "prwalker.issueTint",
+        "id": "scriptedreview.issueTint",
         "description": "Background of the current issue step.",
         "defaults": {
           "dark": "#f0a03024",
@@ -1801,7 +1802,7 @@
         }
       },
       {
-        "id": "prwalker.contextTint",
+        "id": "scriptedreview.contextTint",
         "description": "Background of the current context step.",
         "defaults": {
           "dark": "#4aa3ff22",
@@ -1810,7 +1811,7 @@
         }
       },
       {
-        "id": "prwalker.questionTint",
+        "id": "scriptedreview.questionTint",
         "description": "Background of the current question step.",
         "defaults": {
           "dark": "#c586c022",
@@ -1819,7 +1820,7 @@
         }
       },
       {
-        "id": "prwalker.attentionForeground",
+        "id": "scriptedreview.attentionForeground",
         "description": "Reviews with new replies in the Reviews view.",
         "defaults": {
           "dark": "#4ec9b0",
@@ -1828,7 +1829,7 @@
         }
       },
       {
-        "id": "prwalker.threadAccent",
+        "id": "scriptedreview.threadAccent",
         "description": "Accent of GitHub threads in the diff.",
         "defaults": {
           "dark": "#2bb5a0",
@@ -1837,7 +1838,7 @@
         }
       },
       {
-        "id": "prwalker.analysisAccent",
+        "id": "scriptedreview.analysisAccent",
         "description": "Accent of static-analysis findings in the diff.",
         "defaults": {
           "dark": "#f48fb1",

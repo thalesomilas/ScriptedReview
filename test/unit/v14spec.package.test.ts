@@ -23,14 +23,14 @@ const PRESET_ORDER = ['ruff', 'eslint', 'biome', 'tsc', 'clang-tidy', 'cppcheck'
 describe('v1.4 commands (DD-50)', () => {
   it('contains the eight new commands', () => {
     for (const c of [
-      'prwalker.runAnalysis',
-      'prwalker.importSarif',
-      'prwalker.clearAnalysis',
-      'prwalker.acceptAllFindings',
-      'prwalker.rejectAllFindings',
-      'prwalker.openFinding',
-      'prwalker.openRuleDocs',
-      'prwalker.resetAnalysisConsent',
+      'scriptedreview.runAnalysis',
+      'scriptedreview.importSarif',
+      'scriptedreview.clearAnalysis',
+      'scriptedreview.acceptAllFindings',
+      'scriptedreview.rejectAllFindings',
+      'scriptedreview.openFinding',
+      'scriptedreview.openRuleDocs',
+      'scriptedreview.resetAnalysisConsent',
     ]) {
       expect(commands, c).toContain(c);
     }
@@ -38,40 +38,40 @@ describe('v1.4 commands (DD-50)', () => {
 });
 
 describe('v1.4 settings (DD-47, DD-48)', () => {
-  it('prwalker.analysis.paths and prwalker.analysis.custom are machine-scoped', () => {
-    expect(props['prwalker.analysis.paths']?.scope).toBe('machine');
-    expect(props['prwalker.analysis.custom']?.scope).toBe('machine');
+  it('scriptedreview.analysis.paths and scriptedreview.analysis.custom are machine-scoped', () => {
+    expect(props['scriptedreview.analysis.paths']?.scope).toBe('machine');
+    expect(props['scriptedreview.analysis.custom']?.scope).toBe('machine');
   });
 
-  it('prwalker.analysis.tools defaults to the eleven presets in order', () => {
-    expect(props['prwalker.analysis.tools']?.default).toEqual(PRESET_ORDER);
+  it('scriptedreview.analysis.tools defaults to the eleven presets in order', () => {
+    expect(props['scriptedreview.analysis.tools']?.default).toEqual(PRESET_ORDER);
   });
 
   it('the other analysis settings exist with the design defaults', () => {
-    expect(props['prwalker.analysis.filter']?.default).toBe('added');
-    expect(props['prwalker.analysis.minLevel']?.default).toBe('warning');
-    expect(props['prwalker.analysis.maxFindings']?.default).toBe(50);
-    expect(props['prwalker.analysis.maxPerRule']?.default).toBe(5);
-    expect(props['prwalker.analysis.timeoutSeconds']?.default).toBe(120);
-    expect(props['prwalker.analysis.github']?.default).toBe(true);
+    expect(props['scriptedreview.analysis.filter']?.default).toBe('added');
+    expect(props['scriptedreview.analysis.minLevel']?.default).toBe('warning');
+    expect(props['scriptedreview.analysis.maxFindings']?.default).toBe(50);
+    expect(props['scriptedreview.analysis.maxPerRule']?.default).toBe(5);
+    expect(props['scriptedreview.analysis.timeoutSeconds']?.default).toBe(120);
+    expect(props['scriptedreview.analysis.github']?.default).toBe(true);
   });
 });
 
 describe('v1.4 colour (DD-50)', () => {
-  it('prwalker.analysisAccent is a theme colour', () => {
-    expect(manifest.contributes.colors.map((c) => c.id)).toContain('prwalker.analysisAccent');
+  it('scriptedreview.analysisAccent is a theme colour', () => {
+    expect(manifest.contributes.colors.map((c) => c.id)).toContain('scriptedreview.analysisAccent');
   });
 });
 
 describe('language-model tools (QR-20, FR-129)', () => {
   it('the tool names stay the six v1.3 tools', () => {
     expect(manifest.contributes.languageModelTools.map((t) => t.name).sort()).toEqual([
-      'prwalker_awaitHuman',
-      'prwalker_editTour',
-      'prwalker_getDiff',
-      'prwalker_loadPR',
-      'prwalker_reply',
-      'prwalker_startTour',
+      'scriptedreview_awaitHuman',
+      'scriptedreview_editTour',
+      'scriptedreview_getDiff',
+      'scriptedreview_loadPR',
+      'scriptedreview_reply',
+      'scriptedreview_startTour',
     ].sort());
   });
 

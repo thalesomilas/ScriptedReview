@@ -9,7 +9,7 @@ export const REFUSED_EXTENSIONS: readonly string[] = ['.cmd', '.bat', '.ps1'];
 
 export interface ToolContext {
   repoRoot: string;
-  /** prwalker.analysis.paths (machine scope): preset or custom name → executable, .jar, .js/.mjs/.cjs, or a PMD folder. */
+  /** scriptedreview.analysis.paths (machine scope): preset or custom name → executable, .jar, .js/.mjs/.cjs, or a PMD folder. */
   paths: Readonly<Record<string, string>>;
   platform: NodeJS.Platform;
   /** PATH (and PATHEXT is ignored: on Windows only "<name>.exe" is looked up). */
@@ -35,14 +35,14 @@ export interface ResolvedTool {
  * run with nodeExe; spec.command 'ruff' → .venv|venv /Scripts/ruff.exe (win32) or /bin/ruff;
  * 3. PATH: "<command>.exe" on win32, "<command>" elsewhere.
  * A candidate with a refused extension gives { reason } and is never returned as a tool.
- * Returns { reason } (e.g. "eslint: not found — install it or set prwalker.analysis.paths") when nothing resolves.
+ * Returns { reason } (e.g. "eslint: not found — install it or set scriptedreview.analysis.paths") when nothing resolves.
  */
 export function resolveTool(spec: Pick<AnalyzerSpec, 'name' | 'command' | 'npmPackage' | 'npmBin'>, ctx: ToolContext): { tool?: ResolvedTool; reason?: string } {
   const win = ctx.platform === 'win32';
   const join = (...p: string[]) => path.join(...p);
   const refused = (p: string) => REFUSED_EXTENSIONS.includes(path.extname(p).toLowerCase());
-  const refusal = (p: string) => `${spec.name}: ${path.basename(p)} is a shell launcher (${path.extname(p).toLowerCase()}) and is never run — point prwalker.analysis.paths at the real executable`;
-  const notFound = `${spec.name}: not found — install it or set prwalker.analysis.paths`;
+  const refusal = (p: string) => `${spec.name}: ${path.basename(p)} is a shell launcher (${path.extname(p).toLowerCase()}) and is never run — point scriptedreview.analysis.paths at the real executable`;
+  const notFound = `${spec.name}: not found — install it or set scriptedreview.analysis.paths`;
   const which = (name: string): string | undefined => {
     const exe = win ? `${name}.exe` : name;
     for (const dir of ctx.envPath.split(win ? ';' : ':')) {
@@ -59,7 +59,7 @@ export function resolveTool(spec: Pick<AnalyzerSpec, 'name' | 'command' | 'npmPa
     return { tool: { exe: java, prefixArgs: prefix, via: 'setting' } };
   };
 
-  // 1. prwalker.analysis.paths
+  // 1. scriptedreview.analysis.paths
   const configured = ctx.paths[spec.name]?.trim();
   if (configured) {
     if (refused(configured)) return { reason: refusal(configured) };

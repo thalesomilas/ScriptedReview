@@ -12,7 +12,6 @@ src/**
 test/**
 out/**
 node_modules/**
-media/**
 dist/**/*.map
 dist/test/**
 **/*.ts
