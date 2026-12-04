@@ -454,7 +454,7 @@ The record `Stock-validation-and-reporting-review.json` from the first sample re
 
 - **Context:** In v1.2 a review always started from Copilot (`Review a PR…` → `loadPR` → tour). The reviewer now opens PRs from a list, may review without Copilot, and may only want to answer threads.
 - **Decision:**
-  - **Opening a PR** is a UI action (`openPullRequest(spec)`). It closes the open one quietly (DD-32) and runs the existing `loadPR` core (fetch, merge-base, pin SHAs). It then sets `session.pr`. If a local review exists at this head, it resumes it. Otherwise the session holds the PR with no review yet.
+  - **Opening a PR** is a UI action (`openPullRequest(spec)`). It closes the open one quietly (DD-32) and runs the existing `loadPR` core (fetch, merge-base, pin SHAs). It then sets `session.pr`. If a local review exists at this head, it resumes it. If that review is completed and the reviewer named the target (Find…, typed text), they choose between opening it and starting a new one, which is saved beside it. Otherwise the session holds the PR with no review yet.
   - **A review is created lazily:** on the first own comment, the first walk (`startTour`) or Submit. Opening and reading a PR leaves no file in `.pr`.
   - **The walk is optional.** `ReviewRecord.tour` and `Session.tour` may be absent. A review without a walk has no steps and no open findings, so Finish completes at once.
   - **Walk with Copilot** opens chat with the playbook for the open PR. When the agent calls `scriptedreview_loadPR` for the PR that is already open at the same head, the tool keeps the session (notes, conversation, record) and returns the summary. A different PR closes the open one as before.
@@ -490,6 +490,7 @@ The record `Stock-validation-and-reporting-review.json` from the first sample re
       ▸ Resolved (3)
       ⇪ Submit to GitHub…           4 comments ready           (GitHub PRs only)
   ▾ REVIEWS                         @login                     [🔍 Find…] [↻] [⋯]
+      + Review a Branch or PR…
     ▾ Needs my review (2)
         ⑂ #57 Add retry to sync          carol · 3h
         ⑂ #61 Bump dependencies          dependabot · 1d · in progress 1/3
@@ -524,7 +525,7 @@ The record `Stock-validation-and-reporting-review.json` from the first sample re
   | Action | Home | Also | Never in |
   |---|---|---|---|
   | Open a PR | Reviews item | Find… | — |
-  | Find (number, URL, text, saved reviews) | Reviews title `$(search)` | palette | Review view |
+  | Find (number, URL, text, saved reviews) | Reviews first row `Review a Branch or PR…` (the welcome button while the view is empty) | Reviews title `$(search)`, palette | Review view |
   | Connect to GitHub | Needs my review row (when not connected) | Reviews `⋯`, palette | pop-ups |
   | Walk with Copilot | Review row (when there is no walk) | palette `Review a PR…` | title bars |
   | Previous, Next, verdicts, Ask, Add my comment | thread action bar (DD-24) | status bar (Previous, Next), diff title bar, keys | — |

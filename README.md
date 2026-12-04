@@ -94,6 +94,7 @@ Every review is in one of three states:
 
 The **Reviews** view in the ScriptedReview side bar lists the saved reviews in two groups, **In progress** and **Completed**, newest first. The open review is marked "● open".
 
+- **Review a Branch or PR…** (the first row of the view) starts a review of a local branch, a range such as `origin/main..main`, or a PR, with or without a GitHub connection. If you already finished a review of the same commit, you choose between opening it and starting a new one.
 - **Open** (click a review, or use the context menu): the review opens at the step where you stopped, with the same verdicts, comments and answers. No chat is opened and Copilot is not called. Copilot joins when you click **Ask Copilot**, **Answer** or **Check with Copilot**. Opening another review closes the current one first, and it is saved.
 - **Replay from Start:** opens the same review at the overview step. No copy is made. Changes you make are saved into the same review.
 - **Open Report:** opens `review.md`.
