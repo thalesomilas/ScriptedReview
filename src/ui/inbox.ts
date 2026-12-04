@@ -16,6 +16,7 @@ import { RowDecorations, countBadge } from './decorations';
 import { recordDirOf, reviewFolder, reviewsRootOf, type RecordWriter } from './recordWriter';
 
 export type InboxNode =
+  | { type: 'start' }
   | { type: 'group'; group: InboxGroup }
   | { type: 'item'; item: InboxItem }
   | { type: 'connect' }
@@ -413,13 +414,16 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
     let connected = false;
     try { connected = this.connection.state.connected; } catch { /* not ready */ }
     if (!n) {
-      if (!m) return [];
-      const none = !m.needsReview.length && !m.mine.length && !m.archive.length;
-      if (!connected && none && !this.saved.length) return []; // viewsWelcome
+      const none = !m || (!m.needsReview.length && !m.mine.length && !m.archive.length);
+      // Not connected and nothing saved: the tree stays empty so that viewsWelcome shows, with its own start button.
+      if (!connected && (!m || (none && !this.saved.length))) return [];
+      // The welcome text shows only in an empty tree, so a filled one needs its own way to start a review.
+      const start: InboxNode = { type: 'start' };
+      if (!m) return [start];
       const groups: InboxGroup[] = ['needsReview'];
       if (m.mine.length) groups.push('mine');
       if (m.archive.length) groups.push('archive');
-      return groups.map((group) => ({ type: 'group' as const, group }));
+      return [start, ...groups.map((group) => ({ type: 'group' as const, group }))];
     }
     if (n.type !== 'group' || !m) return [];
     if (n.group === 'needsReview') {
@@ -437,6 +441,14 @@ export class InboxView implements vscode.TreeDataProvider<InboxNode>, vscode.Dis
   getTreeItem(n: InboxNode): vscode.TreeItem {
     const m = this.model;
     switch (n.type) {
+      case 'start': {
+        const item = new vscode.TreeItem('Review a Branch or PR…', vscode.TreeItemCollapsibleState.None);
+        item.id = 'inbox:start';
+        item.iconPath = new vscode.ThemeIcon('add');
+        item.command = { command: 'scriptedreview.find', title: 'Review a Branch or PR' };
+        item.contextValue = 'start';
+        return item;
+      }
       case 'group': {
         const count = m ? m[n.group].length : 0;
         const item = new vscode.TreeItem(`${GROUP_LABEL[n.group]}${count ? ` (${count})` : ''}`, vscode.TreeItemCollapsibleState.Expanded);

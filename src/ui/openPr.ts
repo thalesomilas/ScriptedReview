@@ -258,7 +258,13 @@ export class PrActions {
         await inbox.reloadSaved();
         const resume = inbox.reviews().find((r) => r.summary.headSha === pr.headSha && !r.summary.legacy
           && (prLink && r.link ? linkKey(r.link) === linkKey(prLink) : r.summary.prId === pr.id));
-        if (resume) { await this.loadSaved(resume, 'resume'); return true; }
+        // A review in progress resumes. A finished one asks when the reviewer named the target (Find…), so that
+        // the same branch or PR can be reviewed again; clicks on a listed PR just open it.
+        if (resume) {
+          const choice = text && resume.summary.status === 'completed' ? await this.pickFinished(resume) : 'open';
+          if (!choice) return false;
+          if (choice === 'open') { await this.loadSaved(resume, 'resume'); return true; }
+        }
         if (session.pr && !(await this.closeSession('close'))) return false;
         session.setPr(pr);
         await this.showOpened();
@@ -269,6 +275,17 @@ export class PrActions {
       void vscode.window.showErrorMessage(`ScriptedReview: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     } finally { this.busy = false; }
+  }
+
+  /** What to do with a target whose review at this head is finished; undefined when cancelled. */
+  private async pickFinished(saved: SavedReview): Promise<'open' | 'new' | undefined> {
+    const s = saved.summary;
+    const items: Array<vscode.QuickPickItem & { choice: 'open' | 'new' }> = [
+      { label: '$(history) Open the finished review', description: s.title, choice: 'open' },
+      { label: '$(add) Start a new review', description: 'the finished one is kept', choice: 'new' },
+    ];
+    const pick = await vscode.window.showQuickPick(items, { title: `${s.prLabel} @${s.headSha.slice(0, 7)} is already reviewed`, placeHolder: 'Open it, or review it again?' });
+    return pick?.choice;
   }
 
   // ---------------------------------------------------------------- changes since my review (DD-42)

@@ -125,10 +125,29 @@ interface Api {
     writer: { saveNow(): Promise<boolean>; lastDir: string | undefined };
     review: { getChildren(n?: TreeNode): TreeNode[] };
     findings: { threadFor(id: string): vscode.CommentThread | undefined; count(): number };
-    inbox: { run(reason: string): Promise<unknown>; getChildren(n?: TreeNode): TreeNode[]; reviews(): unknown[] };
+    inbox: { run(reason: string): Promise<unknown>; getChildren(n?: TreeNode): TreeNode[]; getTreeItem(n: TreeNode): vscode.TreeItem; reviews(): unknown[] };
+    connection: { client(): Promise<unknown>; state: { connected: boolean } };
   };
 }
 const api = () => extension!.exports as unknown as Api;
+/** True when a top-level row of Reviews starts a review (the welcome text shows only while the tree is empty). */
+const offersStart = () => {
+  const inbox = api().ui!.inbox;
+  return inbox.getChildren().some((n) => inbox.getTreeItem(n).command?.command === 'scriptedreview.find');
+};
+/** Opens the fixture range as Find… does, answering the "already reviewed" pick with the row matching `answer`. */
+async function openRange(answer: RegExp | undefined): Promise<{ opened: unknown; asked: string[] }> {
+  const win = vscode.window as unknown as Record<string, unknown>;
+  const orig = win.showQuickPick;
+  const asked: string[] = [];
+  win.showQuickPick = async (items: vscode.QuickPickItem[]) => {
+    asked.push(...items.map((i) => i.label));
+    return answer ? items.find((i) => answer.test(i.label)) : undefined;
+  };
+  try {
+    return { opened: await vscode.commands.executeCommand('scriptedreview.openPullRequest', 'main..feature'), asked };
+  } finally { win.showQuickPick = orig; }
+}
 const stepOf = (id: string) => api().session.tour!.steps.find((s) => s.id === id)!;
 
 let extension: vscode.Extension<{ session: unknown }> | undefined;
@@ -362,7 +381,9 @@ const cases: Case[] = [
       const inbox = api().ui!.inbox;
       await inbox.run('manual'); // no network: not connected, so only local reviews are merged
       assert.ok(inbox.reviews().length > 0, 'the saved review is listed');
-      const groups = inbox.getChildren();
+      const rows = inbox.getChildren();
+      assert.strictEqual(rows[0].type, 'start');
+      const groups = rows.slice(1);
       assert.deepStrictEqual(groups.map((g) => g.group), ['needsReview', 'mine']);
       const needs = inbox.getChildren(groups[0]);
       assert.ok(needs.some((n) => n.type === 'connect'), 'Needs my review has the Connect to GitHub… row');
@@ -421,6 +442,72 @@ const cases: Case[] = [
         if (stubbed) { win.showInformationMessage = origInfo; win.showWarningMessage = origWarn; }
       }
       assert.deepStrictEqual(modals, [], 'finishing a complete review must not show a dialog');
+    },
+  },
+  {
+    name: 'after a finished local review, Reviews still offers Review a Branch or PR…',
+    fn: async () => {
+      await api().ui!.inbox.run('manual');
+      assert.ok(api().ui!.inbox.reviews().length > 0, 'a saved review exists');
+      assert.ok(offersStart(), 'no row in Reviews starts a new review');
+    },
+  },
+  {
+    name: 'a range with a finished review: cancel opens nothing, Open shows it, New starts an empty review beside it',
+    fn: async () => {
+      const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+      const folders = () => fs.readdirSync(path.join(root, '.pr')).sort();
+      const before = folders();
+
+      const cancelled = await openRange(undefined);
+      assert.ok(cancelled.asked.length === 2, `expected a choice of two, got ${JSON.stringify(cancelled.asked)}; walk open: ${!!api().session.tour}`);
+      assert.strictEqual(api().session.pr, undefined);
+
+      await openRange(/finished/i);
+      assert.ok(api().session.tour, 'the finished review opens with its walk');
+      await vscode.commands.executeCommand('scriptedreview.closeReview');
+      await waitFor(() => !api().session.pr);
+
+      await openRange(/new review/i);
+      assert.ok(api().session.pr, 'the range is open');
+      assert.strictEqual(api().session.tour, undefined, 'the new review has no walk yet');
+      assert.doesNotMatch(await invoke('scriptedreview_startTour', VALID_TOUR), /ERROR/);
+      assert.strictEqual(stepOf('s1').verdict, 'pending');
+      assert.strictEqual(await api().ui!.writer.saveNow(), true);
+      assert.strictEqual(folders().length, before.length + 1, 'the new review has its own folder');
+      for (const d of before) assert.ok(folders().includes(d), `${d} is kept`);
+
+      // the new review is in progress, so picking the range again resumes it without asking
+      await vscode.commands.executeCommand('scriptedreview.closeReview');
+      await waitFor(() => !api().session.pr);
+      const again = await openRange(undefined);
+      assert.deepStrictEqual(again.asked, []);
+      assert.ok(api().session.tour, 'the review in progress is resumed');
+      await vscode.commands.executeCommand('scriptedreview.closeReview');
+      await waitFor(() => !api().session.pr);
+    },
+  },
+  {
+    name: 'connected to GitHub: Reviews offers Review a Branch or PR… and a local range opens',
+    fn: async () => {
+      const server = 'https://127.0.0.1:9'; // nothing listens there: no request leaves this machine
+      const cfg = () => vscode.workspace.getConfiguration('scriptedreview');
+      const secrets = (extension!.exports as unknown as { context: vscode.ExtensionContext }).context.secrets;
+      const key = `scriptedreview.github.token:${server}`;
+      try {
+        await cfg().update('github.server', server, vscode.ConfigurationTarget.Global);
+        await secrets.store(key, 'dummy-token');
+        await api().ui!.connection.client();
+        assert.strictEqual(api().ui!.connection.state.connected, true);
+        await api().ui!.inbox.run('manual').catch(() => undefined); // the inbox request fails: unreachable
+        assert.ok(offersStart(), 'no row in Reviews starts a review while connected');
+        await openRange(/new review/i);
+        assert.ok(api().session.pr, 'a local range opens while connected');
+        await vscode.commands.executeCommand('scriptedreview.closeReview');
+      } finally {
+        await secrets.delete(key);
+        await cfg().update('github.server', undefined, vscode.ConfigurationTarget.Global);
+      }
     },
   },
 ];

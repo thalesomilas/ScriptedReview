@@ -2,6 +2,13 @@
 
 All notable changes to ScriptedReview (formerly PRWalker) are documented here. The format follows Keep a Changelog, and the project uses semantic versioning.
 
+## 1.6.4 — 2026-12-04
+
+### Fixed
+
+- A local review could not be started while connected to GitHub, or once any review was saved: the only visible button was in the welcome text, which shows only while **Reviews** is empty. **Review a Branch or PR…** is now also the first row of the view.
+- A branch, range or PR whose review at the same commit was finished could not be reviewed again: picking it always reopened the finished review. **Find…** now asks whether to open it or to start a new one. The finished review is kept.
+
 ## 1.6.3 — 2026-11-29
 
 ### Changed
